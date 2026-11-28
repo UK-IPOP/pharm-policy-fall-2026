@@ -61,6 +61,11 @@ select{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;
 details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:15px;color:var(--mute)}
 summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 .note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(min-width:980px){
+ .wrap{max-width:1160px;display:grid;grid-template-columns:minmax(0,620px) minmax(300px,1fr);column-gap:36px;row-gap:0;align-items:start}
+ .wrap>*{grid-column:1}
+ #boardBox{grid-column:2;grid-row:1 / span 40;margin-top:0;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @keyframes pop{from{transform:scale(.96);opacity:.4}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.band,.shake{animation:none}.tile{transition:none}}
@@ -202,7 +207,7 @@ async function flush(){
  const q=pending.slice();
  for(const x of q){try{await db.collection(COL).doc(`${uid}_${x.p}_${x.g}`).set({u:uid,name,p:x.p,g:x.g,m:x.m,t:x.t});pending=pending.filter(y=>y!==x)}catch(e){toast("Couldn't post right now. Try again.");break}}
  renderBoard()}
-function recordGroup(gi){pending.push({p:cur.id,g:gi,m:mistakes,t:Date.now()});if($("#nm").value.trim())flush();else{renderBoard();toast("Add your name below to post your solve")}}
+function recordGroup(gi){pending.push({p:cur.id,g:gi,m:mistakes,t:Date.now()});if($("#nm").value.trim())flush();else{renderBoard();toast("Add your name on the class board to post your solve")}}
 $("#postBtn").addEventListener("click",()=>{if(!$("#nm").value.trim()){$("#nm").focus();renderBoard();return}flush()});
 $("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim().slice(0,40);myName=name;try{localStorage.setItem("phr933name",name)}catch(e){}
  if(!name){toast("Type a name first");return}
