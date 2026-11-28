@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHR 933 Four by Four</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a daily word-puzzle for pharmacy students — brisk, friendly, exact
+   IDEA: a newspaper puzzle page; sixteen tiles, find four groups of four from your own lectures
+   PICTURE: the 4x4 tile board itself, opened mid-puzzle, with solved bands stacking above it
+   COLOUR and TYPE: warm newsprint white, ink black, four flat group colours (yellow, green, blue, purple); Libre Franklin heavy caps on tiles
+   LAYOUT: modest title + topic picker, the board, controls under it, then the "why" panel after a puzzle ends */
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#121212);--ink:light-dark(#121212,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);
+--tile:light-dark(#efede6,#2a2a2a);--tileOn:light-dark(#5a594e,#d9d7cc);--tileOnInk:light-dark(#fff,#121212);--line:light-dark(#dcd8cc,#3a3a3a);
+--g0:#f4d35e;--g1:#9fcb72;--g2:#a6c4ef;--g3:#c39be0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:620px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 16px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(28px,6vw,38px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.5px}
+h1 small{display:block;font-size:14px;font-weight:600;color:var(--mute);letter-spacing:0;margin-top:6px}
+select{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);max-width:100%}
+.topic{margin:16px 0 4px;font-size:15px;color:var(--mute)}.topic b{color:var(--ink)}
+.prompt{margin:2px 0 14px;font-size:16px}
+#solved,#board{display:grid;gap:8px}
+#board{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tile{aspect-ratio:1.35/1;border:0;border-radius:8px;background:var(--tile);color:var(--ink);font:800 clamp(11px,2.6vw,15px)/1.15 "Libre Franklin",sans-serif;text-transform:uppercase;padding:6px;cursor:pointer;overflow-wrap:normal;word-break:normal;transition:transform .12s}
+.tile.long{font-size:clamp(9px,2.15vw,13px)}.tile.xlong{font-size:clamp(8.5px,1.9vw,12px)}
+.tile[aria-pressed=true]{background:var(--tileOn);color:var(--tileOnInk)}
+.tile:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+.band{border-radius:8px;padding:12px 10px;text-align:center;color:#121212;animation:pop .35s ease}
+.band b{display:block;font-weight:800;text-transform:uppercase;font-size:15px}.band span{font-size:14px;text-transform:uppercase}
+.c0{background:var(--g0)}.c1{background:var(--g1)}.c2{background:var(--g2)}.c3{background:var(--g3)}
+.status{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px 0 12px;font-size:15px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--tileOn)}.dot.gone{background:transparent;border:1.5px solid var(--line)}
+.ctrls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 20px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}.btn:disabled{opacity:.35;cursor:default}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+#toast.on{opacity:1}
+.shake{animation:shake .4s}
+#end{margin-top:26px;display:none}
+#end h2{font-size:24px;margin:0 0 6px;font-weight:800}
+.why{border-left:6px solid;padding:8px 12px;margin:10px 0;background:light-dark(#faf8f1,#1b1b1b);border-radius:0 8px 8px 0}
+.why b{text-transform:uppercase;font-size:14px}.why p{margin:4px 0 0;font-size:15px}.why .src{color:var(--mute);font-size:13px}
+.grid{font-size:22px;line-height:1.1;letter-spacing:2px;margin:8px 0}
+#boardBox{margin-top:26px;border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+#boardBox h2{font-size:20px;margin:0 0 4px;font-weight:800}
+.namerow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+.namerow input{flex:1 1 200px;font:16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#solvers{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+#solvers li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:light-dark(#f4f2ea,#1e1e1e);font-size:15px}
+#solvers li .m{color:var(--mute);font-size:13px;white-space:nowrap}
+#solvers li button{font:600 13px "Libre Franklin",sans-serif;border:0;background:none;color:var(--mute);cursor:pointer;min-height:32px;text-decoration:underline}
+#boardMsg{font-size:14px;color:var(--mute);margin:6px 0 0}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:15px;color:var(--mute)}
+summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@keyframes pop{from{transform:scale(.96);opacity:.4}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.band,.shake{animation:none}.tile{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Four by Four<small>PHR 933 · Pharmaceutical Outcomes, Policy &amp; Public Health</small></h1>
+<label><span class="note" style="display:block;margin:0 0 4px">Pick a class</span><select id="pick" aria-label="Choose a puzzle"></select></label>
+</header>
+<p class="topic" id="topic"></p>
+<p class="prompt">Find four groups of four. Select four tiles and press <b>Submit</b>. You can make four mistakes.</p>
+<div id="solved"></div>
+<div id="board" role="group" aria-label="Puzzle tiles" style="margin-top:8px"></div>
+<div class="status" id="status" aria-live="polite"></div>
+<div class="ctrls">
+<button class="btn" id="shuf">Shuffle</button>
+<button class="btn" id="clear">Deselect all</button>
+<button class="btn primary" id="sub" disabled>Submit</button>
+</div>
+<section id="end" aria-live="polite">
+<h2 id="endT"></h2>
+<div class="grid" id="endG"></div>
+<div id="endWhy"></div>
+<div class="ctrls" style="justify-content:flex-start;margin-top:12px">
+<button class="btn" id="copy">Copy my result</button>
+<button class="btn" id="again">Play again</button>
+<button class="btn primary" id="next">Next class</button>
+</div>
+</section>
+<section id="boardBox" aria-live="polite">
+<h2>Class board</h2>
+<p class="note" style="margin:0">Solve a puzzle and your name appears here for everyone in the class.</p>
+<div class="namerow"><input id="nm" maxlength="40" placeholder="Your name as you want it shown" aria-label="Your name for the class board" autocomplete="name"><button class="btn" id="nmSave">Save name</button><button class="btn primary" id="postBtn" style="display:none">Post my solve</button></div>
+<p id="boardMsg">Connecting to the class board…</p>
+<ul id="solvers"></ul>
+</section>
+<details>
+<summary>How it works</summary>
+<p>Each puzzle comes from one class in the Fall 2026 PHR 933 lectures. Groups run from most direct (yellow) to trickiest (purple), and some tiles are planted to fit more than one group. When a puzzle ends, every group is shown with the lecture slide it came from, so it doubles as review.</p>
+<p>Your puzzle progress is saved in this browser. The class board is shared: when you solve a puzzle, your name and number of mistakes post for that puzzle. No account needed.</p>
+</details>
+<p class="note">Puzzles drawn from the PHR 933 Fall 2026 lecture slides and the Block 2 and Block 3 study guides.</p>
+</div>
+<div id="toast" role="status"></div>
+<script>
+{
+const P=[
+{id:"c2",block:"Block 2",cls:"Classes 2–3",title:"Population health and the policy process",g:[
+ {n:"Steps of the policy process",w:["Problem identification","Policy analysis","Enactment","Evaluation"],why:"The policy process runs from identifying the problem through analysis, strategy, enactment, implementation and evaluation (which never ends).",src:"Class 2, “The Policy Process”, slides 19–27"},
+ {n:"Who cares? Stakeholders in the Adderall shortage",w:["Healthcare providers","Manufacturers","Pharma­ceutical companies","Patients"],why:"Set 2 of the Adderall shortage activity: the groups with a stake in the shortage.",src:"Class 3, “The Policy Process”, slide 5"},
+ {n:"Rings of the socioecologic model",w:["Individual","Family","Community","Society"],why:"The socioecologic model nests influences on health from the individual outward; measures get matched to the right ring.",src:"Class 2, “Social Ecologic Model of Health Determinants”, slides 9–11"},
+ {n:"Determinants of health outside the clinic",w:["Genetics","Behavior","Social circumstances","Environment"],why:"McGinnis et al. (2002): health care accounts for a small share of individual health; genes, behavior, social circumstances and environment make up the rest.",src:"Class 2, “Individual health factors”, slide 15"}]},
+{id:"c4",block:"Block 2",cls:"Class 4",title:"Public insurance and health services research",g:[
+ {n:"Domains of healthcare quality",w:["Safe","Timely","Efficient","Equitable"],why:"Four of the IOM’s six aims (the others are effective and patient-centered).",src:"Class 4, Intro HSR, “Healthcare Quality” to “EQUITABLE”, slides 13–19"},
+ {n:"Key areas of health services research",w:["Access","Cost","Quality","Delivery"],why:"HSR studies access to care, quality of care, cost of care and the delivery/organization of care in real-world settings.",src:"Class 4, Intro HSR, “Defining HSR”, slide 5"},
+ {n:"Medicaid must cover (mandatory)",w:["Inpatient care","Lab & x-ray","Family planning","Rides to appointments"],why:"Mandatory Medicaid services include hospital care, lab and x-ray, family planning and non-emergency transportation to medical care.",src:"Class 4, Public insurance, “Medicaid Coverage – Mandatory Services”, slide 16"},
+ {n:"Medicaid may cover (optional)",w:["Prescription drugs","Dental care","Medical equipment","Personal care"],why:"The surprise: prescription drugs are an optional Medicaid benefit, alongside dental, durable medical equipment and personal care.",src:"Class 4, Public insurance, “Medicaid Coverage – Optional Services”, slide 17"}]},
+{id:"c5",block:"Block 2",cls:"Class 5",title:"GLP-1s",g:[
+ {n:"The four prices of a drug",w:["List","Net","Payer","Out-of-pocket"],why:"List (published), net (after rebates), payer (what the insurer/PBM pays) and out-of-pocket (what the patient pays).",src:"Class 5, “The Four Prices of a Drug”, slide 41"},
+ {n:"How insurers control GLP-1 costs",w:["Prior authorization","Step therapy","BMI threshold","Quantity limit"],why:"Utilization management tools insurers use to limit spending on high-demand drugs.",src:"Class 5, “Controlling the costs”"},
+ {n:"GLP-1 brands",w:["Victoza","Trulicity","Ozempic","Zepbound"],why:"Liraglutide (2010), dulaglutide (2014), semaglutide (2017) and tirzepatide (2023, a dual GIP/GLP-1 agonist).",src:"Class 5, “Comparing GLP-1s”"},
+ {n:"The incretin effect: what GLP-1 does",w:["Releases insulin","Suppresses glucagon","Slows gastric emptying","Promotes satiety"],why:"GLP-1 stimulates insulin when glucose is high, suppresses glucagon, slows gastric emptying and acts on the brain to promote fullness.",src:"Class 5, “The Incretin Effect”, slide 6"}]},
+{id:"c7",block:"Block 2",cls:"Class 7",title:"Diabetes policy and pharmacy practice",g:[
+ {n:"Policies that remove barriers",w:["Insulin copay cap","CGM coverage","Pharmacist services","School diabetes care"],why:"Policy can lower cost-sharing, cover devices, pay for pharmacist services and support school-based care.",src:"Class 7, “The Balancing Act of Policy”"},
+ {n:"Policies that create barriers",w:["Prior authorization","Narrow formularies","Coverage exclusions","Referral restrictions"],why:"The same policy levers can also block access.",src:"Class 7, “The Balancing Act of Policy”"},
+ {n:"What a $30 insulin cap doesn’t fix",w:["Uninsured patients","List prices","PBM incentives","Transpor­tation"],why:"Kentucky HB 95 caps cost-sharing for covered plans; it does not reach the uninsured, manufacturer list prices, PBM incentives or getting to the pharmacy.",src:"Class 7, “Does a $30 cap solve insulin affordability?”, slides 16–20"},
+ {n:"KY Medicaid GLP-1 coverage rules",w:["A1c within 6 months","Confirmed type 2","No weight-loss-only use","Try 2 preferred first"],why:"Since Oct 1, 2025: renewal PA needs a recent A1c, a type 2 diagnosis is required, weight-loss-only use is excluded, and non-preferred agents need step therapy through two preferred agents.",src:"Class 7, “GLP-1 Coverage Rules”, slide 32"}]},
+{id:"c8",block:"Block 2",cls:"Classes 8–9",title:"Cannabis policy",g:[
+ {n:"FDA-approved cannabinoid products",w:["Epidiolex","Marinol","Syndros","Cesamet"],why:"Cannabidiol (seizures), dronabinol (two brands) and nabilone (chemo nausea). Legal availability is not FDA approval.",src:"Class 8, “FDA-Approved Cannabinoid Products”"},
+ {n:"Federal cannabis regulators",w:["Congress","DEA","FDA","USDA"],why:"Congress writes the framework, DEA/DOJ schedule and enforce, FDA approves drugs, USDA runs the hemp framework.",src:"Class 8, “Who Regulates Cannabis? – Federal Level”"},
+ {n:"State and local cannabis regulators",w:["State legislature","Health department","Board of pharmacy","Local government"],why:"States run medical cannabis programs through their own legislatures, health departments, licensing boards and local governments.",src:"Class 8, “Who Regulates Cannabis? – State Level”"},
+ {n:"Kentucky’s medical cannabis law (SB 47)",w:["30-day supply","No smoking","10 mg edibles","35% THC flower"],why:"SB 47 (2023): 30-day supply, smoking prohibited, THC limits of 35% flower, 70% concentrates and 10 mg edibles.",src:"Class 8, “Cannabis Policy in Kentucky”"}]},
+{id:"c10",block:"Block 2",cls:"Class 10",title:"Science and policy of the Controlled Substances Act",g:[
+ {n:"Schedule II",w:["Fentanyl","Oxycodone","Cocaine","Adderall"],why:"High abuse potential with accepted medical use. Yes, cocaine and Adderall share a schedule.",src:"Class 8, “Controlled Substances Act & Scheduling”; Class 3 AtteQuiz, slide 4"},
+ {n:"Agencies in the scheduling pathway",w:["DEA","FDA","NIDA","HHS"],why:"DOJ delegates to DEA; HHS delegates to the Assistant Secretary for Health and FDA, which seeks input from NIDA.",src:"Class 10, “Overview of the Administrative Pathway”, slide 12"},
+ {n:"Factors in the eight-factor analysis",w:["Abuse potential","Dependence liability","Public health risk","Precursor status"],why:"Four of the eight factors in 21 USC 811(c), used for the scientific and medical analysis.",src:"Class 10, “Scientific and Medical Analysis (8FA)”, slide 14"},
+ {n:"FDA breakthrough therapy designations",w:["MDMA","Psilocybin","Methylone","5-MeO-DMT"],why:"MDMA and methylone for PTSD, psilocybin for treatment-resistant depression and MDD, 5-MeO-DMT for TRD and alcohol use disorder.",src:"Class 10, “FDA Breakthrough therapy designations”, slide 27"}]},
+{id:"c11",block:"Block 3",cls:"Class 11",title:"Billing, documentation and claims",g:[
+ {n:"Getting set up to be paid",w:["NPI","Credentialing","Enrollment","Contracting"],why:"An NPI is just an identifier; credentialing, enrollment and contracting are what let a payer pay you.",src:"Class 11, slide 6"},
+ {n:"The four elements of a clinical note",w:["Need","Work","Reasoning","Plan"],why:"Why the service was needed now, what was done, the problem and rationale, and owner/action/follow-up.",src:"Class 11, “Documentation”, slide 27"},
+ {n:"Checks during adjudication",w:["Medical necessity","Timely filing","Place of service","Coordination of benefits"],why:"Adjudication is a list of checks, not one: eligibility, coverage, enrollment, PA, necessity, codes, place of service, limits, COB and timely filing.",src:"Class 11, “Adjudication is not one check”, slide 15"},
+ {n:"Why care can leave no claim",w:["Paid cash","Out of network","Coverage lapsed","Never billed"],why:"Missing claims don’t mean missing care. Denise had no claims for 14 months.",src:"Class 11, “Claims as Data”, slides 34–35"}]},
+{id:"c14",block:"Block 3",cls:"Class 14",title:"Principles of medications for OUD",g:[
+ {n:"DSM-5 criteria for OUD",w:["Tolerance","Withdrawal","Craving","Hazardous use"],why:"Two or more criteria in 12 months: mild 2–3, moderate 4–5, severe 6+. Craving replaced legal problems in DSM-5.",src:"Class 14, slide 3"},
+ {n:"Transmucosal buprenorphine brands",w:["Suboxone","Zubsolv","Bunavail","Subutex"],why:"Sublingual or buccal tablets and films, with or without naloxone; similar but different bioavailability.",src:"Class 14, “Transmucosal Buprenorphine”"},
+ {n:"Long-acting: never handed to the patient",w:["Sublocade","Brixadi","Vivitrol","Probuphine"],why:"Clinician-administered injections and implants. Vivitrol is naltrexone, the odd one out pharmacologically.",src:"Class 14, “Long-acting formulations”, slide 8"},
+ {n:"Reasons for gaps in MOUD",w:["Insurance loss","Transpor­tation","Stigma","Incarceration"],why:"Coverage changes, getting to clinic, stigma and confinement where MOUD isn’t available all interrupt treatment, and are hard to see in databases.",src:"Class 14, “Gaps in Medication”, slide 27"}]},
+{id:"c15",block:"Block 3",cls:"Class 15",title:"Buprenorphine policy and access",g:[
+ {n:"Federal laws that widened buprenorphine access",w:["DATA 2000","CARA","SUPPORT Act","MATE Act"],why:"DATA created the X-waiver, CARA added NPs and PAs, SUPPORT raised limits and required Medicaid MOUD coverage, MATE added the 8-hour training rule after the waiver ended.",src:"Class 15, slide 10"},
+ {n:"Interrupted time series vocabulary",w:["Level change","Trend change","Segmented regression","Interruption point"],why:"ITS compares the line before and after a policy: an immediate jump (level) and a change in slope (trend).",src:"Class 15, slide 21"},
+ {n:"Why pharmacies limit buprenorphine",w:["Fear of DEA","Wholesaler limits","Unfamiliar prescriber","Staffing"],why:"Appalachian Kentucky focus groups: regulatory, provider-related and pharmacy-related barriers.",src:"Class 15, “Why Do Pharmacies Restrict…”, slide 38"},
+ {n:"Where Kentucky is stricter than national standards",w:["Required counseling","Consult above 16 mg","Fixed visit schedule","Set drug-test cadence"],why:"201 KAR 9:270 adds requirements federal and national guidelines do not impose.",src:"Class 15, slides 17–18"}]},
+{id:"c16",block:"Block 3",cls:"Class 16",title:"The DEA cases against Walmart and Walgreens",g:[
+ {n:"Red flags for high-risk prescriptions",w:["High MME","Early fills","Cash payment","Doctor shopping"],why:"Signs a prescription may be invalid; weigh them together, not one at a time.",src:"Class 16, “Red Flags”, slides 18–24"},
+ {n:"Muscle relaxants that complete a “trinity”",w:["Carisoprodol","Cyclobenz­aprine","Tizanidine","Methocar­bamol"],why:"Opioid + benzodiazepine + muscle relaxant. Carisoprodol is classic, but non-scheduled relaxants count too.",src:"Class 16, “Drug Cocktails”, slide 20"},
+ {n:"Systems that monitor controlled substances",w:["PDMP","ARCOS","SORS","PMP InterConnect"],why:"State PDMPs and their interstate link, DEA’s ARCOS for the supply chain and the Suspicious Orders Report System.",src:"Class 16, “Oversight – PDMP & ARCOS”; Class 17, “Suspicious Order Monitoring”"},
+ {n:"Acted as controlled-substance distributors",w:["McKesson","Cardinal Health","Amerisource­Bergen","Walmart"],why:"The big three distributors, plus Walmart, which distributed to its own pharmacies from 2013 to 2017 and reported only 204 suspicious orders out of 37.5 million.",src:"Class 16, “Vertical Integration Failures”"}]},
+{id:"c17",block:"Block 3",cls:"Class 17",title:"Harm reduction, naloxone and disposal",g:[
+ {n:"Naloxone products",w:["Narcan","Kloxxado","Zimhi","Rextovy"],why:"Branded naloxone products; nalmefene binds more tightly and lasts longer (half-life 9–11 h vs 1–2 h).",src:"Class 17 (Roberts), “Naloxone Products”, slide 31"},
+ {n:"Kentucky rules for selling syringes",w:["No public display","Disposal education","SSP referral","Naloxone offer"],why:"KRS 217.177: keep syringes out of public view, give disposal info, refer to syringe services and treatment, and offer an opioid antagonist.",src:"Class 17 (Roberts), slides 23–24"},
+ {n:"What test strips can detect",w:["Fentanyl","Nitazenes","Xylazine","Medetomidine"],why:"Inexpensive lateral-flow strips (~$1 each) check illicit drug samples.",src:"Class 17 (Roberts), “Test Strips”"},
+ {n:"DEA-authorized drug collectors",w:["Retail pharmacy","Hospital pharmacy","Treatment program","Long-term care"],why:"The 2014 DEA rule let these registrants collect controlled substances for destruction.",src:"Class 17 (Stinson), “DEA’s Final Rule – October 2014”"}]}
+];
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const EM=["🟨","🟩","🟦","🟪"];
+let store={};try{store=JSON.parse(localStorage.getItem("phr933ff")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("phr933ff",JSON.stringify(store))}catch(e){}};
+let cur,tiles,sel,solved,mistakes,history,guesses;
+let db=null,uid=null,all=[],boardReady=false,blocked=false,pending=null;const owner=false;
+const COL="fourbyfour_solves";
+try{uid=localStorage.getItem("phr933uid")}catch(e){}
+if(!uid){uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9-]/g,"");try{localStorage.setItem("phr933uid",uid)}catch(e){}}
+let myName="";try{myName=localStorage.getItem("phr933name")||""}catch(e){}
+$("#nm").value=myName;
+const fmtM=m=>m===0?"no mistakes":m+" mistake"+(m>1?"s":"");
+function renderBoard(){
+ const ul=$("#solvers");ul.textContent="";
+ $("#postBtn").style.display=pending&&pending.id===cur.id&&!blocked&&db?"":"none";
+ if(!db){return}
+ if(!boardReady)return;
+ const rows=all.filter(d=>d.p===cur.id).map(d=>({id:d.u,name:String(d.name||"Someone").slice(0,40),m:+d.m||0,at:+d.t||0})).sort((a,b)=>a.at-b.at);
+ $("#boardMsg").textContent=(rows.length?`${rows.length} solved ${cur.cls}: ${cur.title}`:`No one has solved ${cur.cls} yet. Be the first.`)+(blocked?"":"");
+ rows.forEach((r,i)=>{const li=document.createElement("li");const a=document.createElement("span");a.textContent=`${i+1}. ${r.name}`+(r.id===uid?" (you)":"");
+  const m=document.createElement("span");m.className="m";m.textContent=fmtM(r.m);li.append(a,m);
+  ul.append(li)})}
+async function post(){
+ if(!pending||!db||blocked)return;
+ const name=$("#nm").value.trim().slice(0,40);
+ if(!name){$("#boardMsg").textContent="Add your name above, then press Post my solve.";$("#nm").focus();renderBoard();return}
+ try{await db.collection(COL).doc(uid+"_"+pending.id).set({u:uid,name,p:pending.id,m:pending.m,t:Date.now()});pending=null;toast("Posted to the class board")}
+ catch(e){toast("Couldn't post right now. Try again.")}
+ renderBoard()}
+$("#postBtn").addEventListener("click",post);
+$("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim().slice(0,40);myName=name;try{localStorage.setItem("phr933name",name)}catch(e){}
+ if(pending){post();return}
+ const mine=all.filter(x=>x.u===uid);
+ if(db&&name&&mine.length){try{for(const d of mine){await db.collection(COL).doc(uid+"_"+d.p).set({u:uid,name,p:d.p,m:d.m,t:d.t})}toast("Name updated")}catch(e){toast("Couldn't update your name")}}else toast("Name saved")});
+(()=>{
+ try{firebase.initializeApp({apiKey:"AIzaSyCkDuVJ35MIVMzOWgBvv4vzWPIDI-FUI1c",authDomain:"phr933.firebaseapp.com",projectId:"phr933",storageBucket:"phr933.firebasestorage.app",messagingSenderId:"315384569618",appId:"1:315384569618:web:ed5ef66d0e31756c46ddcb"},"fourByFour");db=firebase.app("fourByFour").firestore()}
+ catch(e){db=null;$("#boardMsg").textContent="The class board isn't available right now.";return}
+ const timer=setTimeout(()=>{if(!boardReady)$("#boardMsg").textContent="The class board can't be reached yet."},10000);
+ db.collection(COL).onSnapshot(snap=>{clearTimeout(timer);all=snap.docs.map(d=>d.data()||{});boardReady=true;renderBoard()},
+  err=>{clearTimeout(timer);$("#boardMsg").textContent="The class board isn't available right now."});
+})();
+const pick=$("#pick");
+pick.innerHTML=["Block 2","Block 3"].map(b=>`<optgroup label="${b}">`+P.filter(p=>p.block===b).map(p=>`<option value="${p.id}">${p.cls}: ${esc(p.title)}${store[p.id]?" ✓":""}</option>`).join("")+`</optgroup>`).join("");
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function load(id){cur=P.find(p=>p.id===id);pick.value=id;
+ tiles=shuffle(cur.g.flatMap((g,gi)=>g.w.map(w=>({w,gi}))));sel=new Set;solved=[];mistakes=0;history=[];guesses=new Set;
+ $("#topic").innerHTML=`<b>${esc(cur.title)}</b> · ${cur.cls}`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();renderBoard()}
+const lw=w=>{const m=Math.max(...w.split(/[\s-]/).map(x=>x.length));return m>=12?" xlong":m>=10?" long":""};
+function render(){
+ $("#solved").innerHTML=solved.map(gi=>{const g=cur.g[gi];return `<div class="band c${gi}"><b>${esc(g.n)}</b><span>${g.w.map(esc).join(", ")}</span></div>`}).join("");
+ $("#board").innerHTML=tiles.filter(t=>!solved.includes(t.gi)).map(t=>`<button class="tile${lw(t.w)}" aria-pressed="${sel.has(t.w)}">${esc(t.w)}</button>`).join("");
+ $("#status").innerHTML=`Mistakes remaining: `+[0,1,2,3].map(i=>`<span class="dot${i<mistakes?" gone":""}" aria-hidden="true"></span>`).join("")+`<span class="note" style="margin:0">(${4-mistakes})</span>`;
+ $("#sub").disabled=sel.size!==4;$("#clear").disabled=!sel.size;fit()}
+function fit(){document.querySelectorAll(".tile").forEach(t=>{t.style.fontSize="";let f=parseFloat(getComputedStyle(t).fontSize),n=0;while((t.scrollWidth>t.clientWidth+1||t.scrollHeight>t.clientHeight+1)&&f>7.5&&n++<30){f-=.5;t.style.fontSize=f+"px"}if(t.scrollWidth>t.clientWidth+1)t.style.overflowWrap="anywhere"})}
+const ro=new ResizeObserver(()=>fit());ro.observe(document.querySelector(".wrap"));
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)}
+$("#board").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;const w=b.textContent;
+ if(sel.has(w))sel.delete(w);else if(sel.size<4)sel.add(w);render()});
+$("#shuf").addEventListener("click",()=>{shuffle(tiles);render()});
+$("#clear").addEventListener("click",()=>{sel.clear();render()});
+$("#sub").addEventListener("click",()=>{
+ const pickW=[...sel],key=pickW.slice().sort().join("|");
+ if(guesses.has(key)){toast("Already guessed!");return}guesses.add(key);
+ const gis=pickW.map(w=>tiles.find(t=>t.w===w).gi);history.push(gis);
+ const counts={};gis.forEach(g=>counts[g]=(counts[g]||0)+1);const best=Math.max(...Object.values(counts));
+ if(best===4){solved.push(gis[0]);sel.clear();render();if(solved.length===4)finish(true);return}
+ mistakes++;toast(best===3?"One away…":"Not a group");
+ const bd=$("#board");bd.classList.remove("shake");void bd.offsetWidth;bd.classList.add("shake");
+ render();if(mistakes>=4){setTimeout(()=>{[0,1,2,3].filter(g=>!solved.includes(g)).forEach(g=>solved.push(g));sel.clear();render();finish(false)},600)}});
+function finish(won){
+ $("#board").style.display="none";document.querySelector(".ctrls").style.display="none";
+ store[cur.id]={won,mistakes};save();
+ if(won){pending={id:cur.id,m:mistakes};if($("#nm").value.trim())post();else{renderBoard();if(db&&uid&&!blocked)$("#boardMsg").textContent="Add your name above, then press Post my solve."}}
+ const o=pick.querySelector(`option[value="${cur.id}"]`);if(o&&!o.textContent.endsWith("✓"))o.textContent+=" ✓";
+ $("#endT").textContent=won?(mistakes===0?"Perfect! No mistakes.":`Solved with ${mistakes} mistake${mistakes>1?"s":""}.`):"Out of guesses. Here are the groups.";
+ $("#endG").innerHTML=history.map(r=>r.map(g=>EM[g]).join("")).join("<br>");
+ $("#endWhy").innerHTML=cur.g.map((g,gi)=>`<div class="why" style="border-color:var(--g${gi})"><b>${esc(g.n)}</b>: ${g.w.map(esc).join(", ")}<p>${esc(g.why)}</p><p class="src">${esc(g.src)}</p></div>`).join("");
+ const e=$("#end");e.style.display="block";e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
+$("#again").addEventListener("click",()=>load(cur.id));
+$("#next").addEventListener("click",()=>{const i=P.indexOf(cur);load(P[(i+1)%P.length].id)});
+$("#copy").addEventListener("click",async()=>{const nmv=$("#nm").value.trim();const txt=`PHR 933 Four by Four${nmv?" · "+nmv:""}\n${cur.cls}: ${cur.title}\n`+history.map(r=>r.map(g=>EM[g]).join("")).join("\n");
+ try{await navigator.clipboard.writeText(txt);toast("Copied")}catch(e){toast("Copy not allowed here")}});
+pick.addEventListener("change",()=>load(pick.value));
+load(P[0].id);
+}
+</script>
+</body>
+</html>
