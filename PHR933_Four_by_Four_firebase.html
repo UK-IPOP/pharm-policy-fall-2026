@@ -75,7 +75,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 <div class="wrap">
 <header>
 <h1>Four by Four<small>PHR 933 · Pharmaceutical Outcomes, Policy &amp; Public Health</small></h1>
-<label><span class="note" style="display:block;margin:0 0 4px">Pick a class</span><select id="pick" aria-label="Choose a puzzle"></select></label>
+<label><span class="note" style="display:block;margin:0 0 4px">Pick a puzzle</span><select id="pick" aria-label="Choose a puzzle"></select></label>
 </header>
 <p class="topic" id="topic"></p>
 <p class="prompt">Find four groups of four. Select four tiles and press <b>Submit</b>. You can make four mistakes.</p>
@@ -94,7 +94,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 <div class="ctrls" style="justify-content:flex-start;margin-top:12px">
 <button class="btn" id="copy">Copy my result</button>
 <button class="btn" id="again">Play again</button>
-<button class="btn primary" id="next">Next class</button>
+<button class="btn primary" id="next">Next puzzle</button>
 </div>
 </section>
 <section id="boardBox" aria-live="polite">
@@ -106,7 +106,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 </section>
 <details>
 <summary>How it works</summary>
-<p>Each puzzle comes from one class in the Fall 2026 PHR 933 lectures. Groups run from most direct (yellow) to trickiest (purple), and some tiles are planted to fit more than one group. When a puzzle ends, every group is shown with the lecture slide it came from, so it doubles as review.</p>
+<p>Each puzzle mixes four groups from four different PHR 933 classes, so you won’t know which lecture a group comes from until you solve it. Groups run from most direct (yellow) to trickiest (purple), and some tiles are planted to fit more than one group. Each solved group shows its class, and when a puzzle ends every group is listed with the lecture slide it came from.</p>
 <p>Your puzzle progress is saved in this browser. The class board is shared: each time you solve a group, your name posts under that group’s color. Group names stay hidden on the board until you solve them yourself. No account needed.</p>
 </details>
 <p class="note">Puzzles drawn from the PHR 933 Fall 2026 lecture slides and the Block 2 and Block 3 study guides.</p>
@@ -114,7 +114,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 <div id="toast" role="status"></div>
 <script>
 {
-const P=[
+const PC=[
 {id:"c2",block:"Block 2",cls:"Classes 2–3",title:"Population health and the policy process",g:[
  {n:"Steps of the policy process",w:["Problem identification","Policy analysis","Enactment","Evaluation"],why:"The policy process runs from identifying the problem through analysis, strategy, enactment, implementation and evaluation (which never ends).",src:"Class 2, “The Policy Process”, slides 19–27"},
  {n:"Who cares? Stakeholders in the Adderall shortage",w:["Healthcare providers","Manufacturers","Pharma­ceutical companies","Patients"],why:"Set 2 of the Adderall shortage activity: the groups with a stake in the shortage.",src:"Class 3, “The Policy Process”, slide 5"},
@@ -171,6 +171,9 @@ const P=[
  {n:"What test strips can detect",w:["Fentanyl","Nitazenes","Xylazine","Medetomidine"],why:"Inexpensive lateral-flow strips (~$1 each) check illicit drug samples.",src:"Class 17 (Roberts), “Test Strips”"},
  {n:"DEA-authorized drug collectors",w:["Retail pharmacy","Hospital pharmacy","Treatment program","Long-term care"],why:"The 2014 DEA rule let these registrants collect controlled substances for destruction.",src:"Class 17 (Stinson), “DEA’s Final Rule – October 2014”"}]}
 ];
+const OFF=[0,3,6,9];
+const P=PC.map((_,k)=>({id:"m"+(k+1),cls:"Puzzle "+(k+1),title:"Mixed review",block:"Mixed",
+ g:OFF.map((o,col)=>{const src=PC[(k+o)%PC.length];return {...src.g[col],from:`${src.cls}: ${src.title}`}})}));
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const EM=["🟨","🟩","🟦","🟪"];
 let store={};try{store=JSON.parse(localStorage.getItem("phr933ff")||"{}")}catch(e){}
@@ -222,14 +225,14 @@ $("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim()
   err=>{clearTimeout(timer);$("#boardMsg").textContent="The class board isn't available right now."});
 })();
 const pick=$("#pick");
-pick.innerHTML=["Block 2","Block 3"].map(b=>`<optgroup label="${b}">`+P.filter(p=>p.block===b).map(p=>`<option value="${p.id}">${p.cls}: ${esc(p.title)}${store[p.id]?" ✓":""}</option>`).join("")+`</optgroup>`).join("");
+pick.innerHTML=P.map(p=>`<option value="${p.id}">${p.cls}${store[p.id]?" ✓":""}</option>`).join("");
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function load(id){cur=P.find(p=>p.id===id);pick.value=id;
  tiles=shuffle(cur.g.flatMap((g,gi)=>g.w.map(w=>({w,gi}))));sel=new Set;solved=[];mistakes=0;history=[];guesses=new Set;
- $("#topic").innerHTML=`<b>${esc(cur.title)}</b> · ${cur.cls}`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();if(db)renderBoard()}
+ $("#topic").innerHTML=`<b>${cur.cls}</b> · four groups from four different classes`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();if(db)renderBoard()}
 const lw=w=>{const m=Math.max(...w.split(/[\s-]/).map(x=>x.length));return m>=12?" xlong":m>=10?" long":""};
 function render(){
- $("#solved").innerHTML=solved.map(gi=>{const g=cur.g[gi];return `<div class="band c${gi}"><b>${esc(g.n)}</b><span>${g.w.map(esc).join(", ")}</span></div>`}).join("");
+ $("#solved").innerHTML=solved.map(gi=>{const g=cur.g[gi];return `<div class="band c${gi}"><b>${esc(g.n)}</b><span>${g.w.map(esc).join(", ")}</span><span style="display:block;margin-top:4px;font-size:13px;font-weight:600;text-transform:none">${esc(g.from)}</span></div>`}).join("");
  $("#board").innerHTML=tiles.filter(t=>!solved.includes(t.gi)).map(t=>`<button class="tile${lw(t.w)}" aria-pressed="${sel.has(t.w)}">${esc(t.w)}</button>`).join("");
  $("#status").innerHTML=`Mistakes remaining: `+[0,1,2,3].map(i=>`<span class="dot${i<mistakes?" gone":""}" aria-hidden="true"></span>`).join("")+`<span class="note" style="margin:0">(${4-mistakes})</span>`;
  $("#sub").disabled=sel.size!==4;$("#clear").disabled=!sel.size;fit()}
@@ -255,7 +258,7 @@ function finish(won){
  const o=pick.querySelector(`option[value="${cur.id}"]`);if(o&&!o.textContent.endsWith("✓"))o.textContent+=" ✓";
  $("#endT").textContent=won?(mistakes===0?"Perfect! No mistakes.":`Solved with ${mistakes} mistake${mistakes>1?"s":""}.`):"Out of guesses. Here are the groups.";
  $("#endG").innerHTML=history.map(r=>r.map(g=>EM[g]).join("")).join("<br>");
- $("#endWhy").innerHTML=cur.g.map((g,gi)=>`<div class="why" style="border-color:var(--g${gi})"><b>${esc(g.n)}</b>: ${g.w.map(esc).join(", ")}<p>${esc(g.why)}</p><p class="src">${esc(g.src)}</p></div>`).join("");
+ $("#endWhy").innerHTML=cur.g.map((g,gi)=>`<div class="why" style="border-color:var(--g${gi})"><b>${esc(g.n)}</b>: ${g.w.map(esc).join(", ")}<p class="src" style="margin-top:2px;color:var(--ink);font-weight:600">${esc(g.from)}</p><p>${esc(g.why)}</p><p class="src">${esc(g.src)}</p></div>`).join("");
  const e=$("#end");e.style.display="block";e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
 $("#again").addEventListener("click",()=>load(cur.id));
 $("#next").addEventListener("click",()=>{const i=P.indexOf(cur);load(P[(i+1)%P.length].id)});
