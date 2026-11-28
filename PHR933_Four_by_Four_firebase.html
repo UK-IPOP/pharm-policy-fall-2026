@@ -94,15 +94,15 @@ summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
 </section>
 <section id="boardBox" aria-live="polite">
 <h2>Class board</h2>
-<p class="note" style="margin:0">Solve a puzzle and your name appears here for everyone in the class.</p>
-<div class="namerow"><input id="nm" maxlength="40" placeholder="Your name as you want it shown" aria-label="Your name for the class board" autocomplete="name"><button class="btn" id="nmSave">Save name</button><button class="btn primary" id="postBtn" style="display:none">Post my solve</button></div>
+<p class="note" style="margin:0">Each time you solve a group, your name appears here under that color for everyone in the class.</p>
+<div class="namerow"><input id="nm" maxlength="40" placeholder="Your name (add it before you start)" aria-label="Your name for the class board" autocomplete="name"><button class="btn" id="nmSave">Save name</button><button class="btn primary" id="postBtn" style="display:none">Post my solve</button></div>
 <p id="boardMsg">Connecting to the class board…</p>
 <ul id="solvers"></ul>
 </section>
 <details>
 <summary>How it works</summary>
 <p>Each puzzle comes from one class in the Fall 2026 PHR 933 lectures. Groups run from most direct (yellow) to trickiest (purple), and some tiles are planted to fit more than one group. When a puzzle ends, every group is shown with the lecture slide it came from, so it doubles as review.</p>
-<p>Your puzzle progress is saved in this browser. The class board is shared: when you solve a puzzle, your name and number of mistakes post for that puzzle. No account needed.</p>
+<p>Your puzzle progress is saved in this browser. The class board is shared: each time you solve a group, your name posts under that group’s color. Group names stay hidden on the board until you solve them yourself. No account needed.</p>
 </details>
 <p class="note">Puzzles drawn from the PHR 933 Fall 2026 lecture slides and the Block 2 and Block 3 study guides.</p>
 </div>
@@ -171,35 +171,44 @@ const EM=["🟨","🟩","🟦","🟪"];
 let store={};try{store=JSON.parse(localStorage.getItem("phr933ff")||"{}")}catch(e){}
 const save=()=>{try{localStorage.setItem("phr933ff",JSON.stringify(store))}catch(e){}};
 let cur,tiles,sel,solved,mistakes,history,guesses;
-let db=null,uid=null,all=[],boardReady=false,blocked=false,pending=null;const owner=false;
-const COL="fourbyfour_solves";
+let db=null,uid=null,all=[],boardReady=false,pending=[];
+const COL="fourbyfour_solves",CN=["Yellow","Green","Blue","Purple"];
 try{uid=localStorage.getItem("phr933uid")}catch(e){}
 if(!uid){uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9-]/g,"");try{localStorage.setItem("phr933uid",uid)}catch(e){}}
 let myName="";try{myName=localStorage.getItem("phr933name")||""}catch(e){}
 $("#nm").value=myName;
-const fmtM=m=>m===0?"no mistakes":m+" mistake"+(m>1?"s":"");
 function renderBoard(){
  const ul=$("#solvers");ul.textContent="";
- $("#postBtn").style.display=pending&&pending.id===cur.id&&!blocked&&db?"":"none";
- if(!db){return}
- if(!boardReady)return;
- const rows=all.filter(d=>d.p===cur.id).map(d=>({id:d.u,name:String(d.name||"Someone").slice(0,40),m:+d.m||0,at:+d.t||0})).sort((a,b)=>a.at-b.at);
- $("#boardMsg").textContent=(rows.length?`${rows.length} solved ${cur.cls}: ${cur.title}`:`No one has solved ${cur.cls} yet. Be the first.`)+(blocked?"":"");
- rows.forEach((r,i)=>{const li=document.createElement("li");const a=document.createElement("span");a.textContent=`${i+1}. ${r.name}`+(r.id===uid?" (you)":"");
-  const m=document.createElement("span");m.className="m";m.textContent=fmtM(r.m);li.append(a,m);
-  ul.append(li)})}
-async function post(){
- if(!pending||!db||blocked)return;
+ const myPend=pending.filter(x=>x.p===cur.id).length;
+ $("#postBtn").style.display=pending.length&&db?"":"none";
+ $("#postBtn").textContent=pending.length>1?`Post my ${pending.length} solves`:"Post my solve";
+ if(!db||!boardReady)return;
+ const rows=all.filter(d=>d.p===cur.id&&Number.isInteger(d.g));
+ const players=new Set(rows.map(d=>d.u)).size;
+ $("#boardMsg").textContent=pending.length&&!$("#nm").value.trim()?"Add your name above, then press Post to put your solves on the board.":(players?`${players} student${players>1?"s":""} on the board for ${cur.cls}. Group names stay hidden until you solve them.`:`No one has solved a group in ${cur.cls} yet. Be the first.`);
+ [0,1,2,3].forEach(gi=>{
+  const li=document.createElement("li");li.style.display="block";li.style.borderLeft=`8px solid var(--g${gi})`;
+  const h=document.createElement("div");h.style.fontWeight="800";h.style.textTransform="uppercase";h.style.fontSize="13px";
+  h.textContent=solved.includes(gi)?cur.g[gi].n:`${CN[gi]} group`;
+  const names=rows.filter(d=>d.g===gi).sort((x,y)=>(+x.t||0)-(+y.t||0)).map(d=>String(d.name||"Someone").slice(0,40)+(d.u===uid?" (you)":""));
+  const n=document.createElement("div");n.style.fontSize="15px";n.style.marginTop="2px";
+  n.textContent=names.length?names.map((x,i)=>`${i+1}. ${x}`).join("  ·  "):"Not solved yet";
+  if(!names.length)n.style.color="var(--mute)";
+  li.append(h,n);ul.append(li)})}
+async function flush(){
+ if(!pending.length||!db)return;
  const name=$("#nm").value.trim().slice(0,40);
- if(!name){$("#boardMsg").textContent="Add your name above, then press Post my solve.";$("#nm").focus();renderBoard();return}
- try{await db.collection(COL).doc(uid+"_"+pending.id).set({u:uid,name,p:pending.id,m:pending.m,t:Date.now()});pending=null;toast("Posted to the class board")}
- catch(e){toast("Couldn't post right now. Try again.")}
+ if(!name){renderBoard();return}
+ const q=pending.slice();
+ for(const x of q){try{await db.collection(COL).doc(`${uid}_${x.p}_${x.g}`).set({u:uid,name,p:x.p,g:x.g,m:x.m,t:x.t});pending=pending.filter(y=>y!==x)}catch(e){toast("Couldn't post right now. Try again.");break}}
  renderBoard()}
-$("#postBtn").addEventListener("click",post);
+function recordGroup(gi){pending.push({p:cur.id,g:gi,m:mistakes,t:Date.now()});if($("#nm").value.trim())flush();else{renderBoard();toast("Add your name below to post your solve")}}
+$("#postBtn").addEventListener("click",()=>{if(!$("#nm").value.trim()){$("#nm").focus();renderBoard();return}flush()});
 $("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim().slice(0,40);myName=name;try{localStorage.setItem("phr933name",name)}catch(e){}
- if(pending){post();return}
- const mine=all.filter(x=>x.u===uid);
- if(db&&name&&mine.length){try{for(const d of mine){await db.collection(COL).doc(uid+"_"+d.p).set({u:uid,name,p:d.p,m:d.m,t:d.t})}toast("Name updated")}catch(e){toast("Couldn't update your name")}}else toast("Name saved")});
+ if(!name){toast("Type a name first");return}
+ if(pending.length){await flush()}
+ const mine=all.filter(x=>x.u===uid&&Number.isInteger(x.g)&&x.name!==name);
+ if(db&&mine.length){try{for(const d of mine){await db.collection(COL).doc(`${uid}_${d.p}_${d.g}`).set({u:uid,name,p:d.p,g:d.g,m:d.m,t:d.t})}toast("Name updated")}catch(e){toast("Couldn't update your name")}}else toast("Name saved")});
 (()=>{
  try{firebase.initializeApp({apiKey:"AIzaSyCkDuVJ35MIVMzOWgBvv4vzWPIDI-FUI1c",authDomain:"phr933.firebaseapp.com",projectId:"phr933",storageBucket:"phr933.firebasestorage.app",messagingSenderId:"315384569618",appId:"1:315384569618:web:ed5ef66d0e31756c46ddcb"},"fourByFour");db=firebase.app("fourByFour").firestore()}
  catch(e){db=null;$("#boardMsg").textContent="The class board isn't available right now.";return}
@@ -212,7 +221,7 @@ pick.innerHTML=["Block 2","Block 3"].map(b=>`<optgroup label="${b}">`+P.filter(p
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function load(id){cur=P.find(p=>p.id===id);pick.value=id;
  tiles=shuffle(cur.g.flatMap((g,gi)=>g.w.map(w=>({w,gi}))));sel=new Set;solved=[];mistakes=0;history=[];guesses=new Set;
- $("#topic").innerHTML=`<b>${esc(cur.title)}</b> · ${cur.cls}`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();renderBoard()}
+ $("#topic").innerHTML=`<b>${esc(cur.title)}</b> · ${cur.cls}`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();if(db)renderBoard()}
 const lw=w=>{const m=Math.max(...w.split(/[\s-]/).map(x=>x.length));return m>=12?" xlong":m>=10?" long":""};
 function render(){
  $("#solved").innerHTML=solved.map(gi=>{const g=cur.g[gi];return `<div class="band c${gi}"><b>${esc(g.n)}</b><span>${g.w.map(esc).join(", ")}</span></div>`}).join("");
@@ -231,14 +240,13 @@ $("#sub").addEventListener("click",()=>{
  if(guesses.has(key)){toast("Already guessed!");return}guesses.add(key);
  const gis=pickW.map(w=>tiles.find(t=>t.w===w).gi);history.push(gis);
  const counts={};gis.forEach(g=>counts[g]=(counts[g]||0)+1);const best=Math.max(...Object.values(counts));
- if(best===4){solved.push(gis[0]);sel.clear();render();if(solved.length===4)finish(true);return}
+ if(best===4){solved.push(gis[0]);sel.clear();render();recordGroup(gis[0]);if(solved.length===4)finish(true);return}
  mistakes++;toast(best===3?"One away…":"Not a group");
  const bd=$("#board");bd.classList.remove("shake");void bd.offsetWidth;bd.classList.add("shake");
  render();if(mistakes>=4){setTimeout(()=>{[0,1,2,3].filter(g=>!solved.includes(g)).forEach(g=>solved.push(g));sel.clear();render();finish(false)},600)}});
 function finish(won){
  $("#board").style.display="none";document.querySelector(".ctrls").style.display="none";
  store[cur.id]={won,mistakes};save();
- if(won){pending={id:cur.id,m:mistakes};if($("#nm").value.trim())post();else{renderBoard();if(db&&uid&&!blocked)$("#boardMsg").textContent="Add your name above, then press Post my solve."}}
  const o=pick.querySelector(`option[value="${cur.id}"]`);if(o&&!o.textContent.endsWith("✓"))o.textContent+=" ✓";
  $("#endT").textContent=won?(mistakes===0?"Perfect! No mistakes.":`Solved with ${mistakes} mistake${mistakes>1?"s":""}.`):"Out of guesses. Here are the groups.";
  $("#endG").innerHTML=history.map(r=>r.map(g=>EM[g]).join("")).join("<br>");
