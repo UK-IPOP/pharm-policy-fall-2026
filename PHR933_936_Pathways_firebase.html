@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathways · PHR 933 × PHR 936</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a daily word-puzzle for pharmacy students, brisk, friendly, exact; sibling of Four by Four
+   IDEA: a newspaper word-search page where theme words snake through a letter grid and one word spans it
+   PICTURE: the 6x8 letter grid itself, with found words joined by thick lines
+   COLOUR and TYPE: the same warm newsprint white and ink as Four by Four; blue for theme words, yellow for the spangram; Libre Franklin
+   LAYOUT: title + puzzle picker, theme card, the grid, controls, then the "why" panel; class board at right on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#121212);--ink:light-dark(#121212,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);
+--tile:light-dark(#efede6,#2a2a2a);--line:light-dark(#dcd8cc,#3a3a3a);--sel:light-dark(#5a594e,#d9d7cc);--selInk:light-dark(#fff,#121212);
+--theme:#a6c4ef;--span:#f4d35e;--hint:#c39be0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:620px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 16px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(28px,6vw,38px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.5px}
+h1 small{display:block;font-size:14px;font-weight:600;color:var(--mute);letter-spacing:0;margin-top:6px}
+select{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);max-width:100%}
+.btn{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 20px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}.btn:disabled{opacity:.35;cursor:default}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--theme);outline-offset:2px}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Pathways<small>PHR 933 × PHR 936 · find the words that connect both courses</small></h1>
+<label><span style="display:block;margin:0 0 4px;font-size:13px;color:var(--mute)">Pick a puzzle</span><select id="pick" aria-label="Choose a puzzle"></select></label>
+</header>
+
+<style>
+.themecard{margin:16px 0 10px;border:2px solid var(--ink);border-radius:12px;overflow:hidden;text-align:center}
+.themecard .k{background:var(--theme);color:#121212;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:6px}
+.themecard .v{font-size:clamp(19px,4.6vw,24px);font-weight:800;padding:10px 12px 12px;line-height:1.2}
+.count{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:15px;color:var(--mute);margin:0 2px 8px}
+.count b{color:var(--ink)}
+#word{min-height:34px;text-align:center;font-weight:800;font-size:24px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+#word.bad{animation:shake .4s}
+.stage{position:relative;max-width:420px;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1.4vw,9px)}
+.cell{aspect-ratio:1;border:0;border-radius:50%;background:transparent;color:var(--ink);font:800 clamp(18px,5.2vw,26px)/1 "Libre Franklin",sans-serif;cursor:pointer;padding:0;display:grid;place-items:center;transition:background .12s,color .12s;-webkit-tap-highlight-color:transparent}
+.cell.sel{background:var(--sel);color:var(--selInk)}
+.cell.found{background:var(--theme);color:#121212;cursor:default}
+.cell.span{background:var(--span);color:#121212;cursor:default}
+.cell.hint{box-shadow:inset 0 0 0 3px var(--hint)}
+.ctrls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
+.hintn{font-size:13px;color:var(--mute);text-align:center;margin-top:8px}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+</style>
+<div class="themecard"><div class="k">Today’s theme</div><div class="v" id="clue"></div></div>
+<div class="count"><span><b id="nFound">0</b> of <b id="nTotal">0</b> theme words found</span><span id="mode">Drag through letters, or tap them and tap the last one again</span></div>
+<div id="word" aria-live="polite"></div>
+<div class="stage" id="stage">
+<svg id="lines" aria-hidden="true"></svg>
+<div id="grid" role="grid" aria-label="Letter grid"></div>
+</div>
+<div class="ctrls">
+<button class="btn" id="hintBtn">Hint</button>
+<button class="btn" id="clearBtn">Clear</button>
+<button class="btn primary" id="subBtn" disabled>Submit</button>
+</div>
+<p class="hintn" id="hintN"></p>
+
+<style>
+#end{margin-top:26px;display:none}
+#end h2{font-size:24px;margin:0 0 6px;font-weight:800}
+#end .sub{margin:0 0 8px;color:var(--mute)}
+.emo{font-size:22px;letter-spacing:2px;margin:6px 0 10px;line-height:1.3}
+.why{border-left:6px solid var(--theme);padding:8px 12px;margin:10px 0;background:light-dark(#faf8f1,#1b1b1b);border-radius:0 8px 8px 0}
+.why.span{border-color:var(--span)}
+.why b{text-transform:uppercase;font-size:14px}
+.why .tag{display:inline-block;margin-left:8px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;border:1.5px solid var(--line);color:var(--mute);vertical-align:1px}
+.why p{margin:4px 0 0;font-size:15px}.why .src{color:var(--mute);font-size:13px}
+</style>
+<section id="end" aria-live="polite">
+<h2 id="endT"></h2>
+<p class="sub" id="endS"></p>
+<div class="emo" id="emo"></div>
+<div id="endWhy"></div>
+<div class="ctrls" style="justify-content:flex-start;margin-top:12px">
+<button class="btn" id="copy">Copy my result</button>
+<button class="btn" id="again">Play again</button>
+<button class="btn primary" id="next">Next puzzle</button>
+</div>
+</section>
+
+<style>
+#boardBox{margin-top:26px;border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+#boardBox h2{font-size:20px;margin:0 0 4px;font-weight:800}
+.namerow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+.namerow input{flex:1 1 200px;font:16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#solvers{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+#solvers li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:light-dark(#f4f2ea,#1e1e1e);font-size:15px}
+#solvers li .m{color:var(--mute);font-size:13px;white-space:nowrap}
+#boardMsg{font-size:14px;color:var(--mute);margin:6px 0 0}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:15px;color:var(--mute)}
+summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(min-width:980px){
+ .wrap{max-width:1160px;display:grid;grid-template-columns:minmax(0,620px) minmax(300px,1fr);column-gap:36px;row-gap:0;align-items:start}
+ .wrap>*{grid-column:1}
+ #boardBox{grid-column:2;grid-row:1 / span 40;margin-top:0;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+}
+</style>
+<section id="boardBox" aria-live="polite">
+<h2>Class board</h2>
+<p class="note" style="margin:0">When you finish a puzzle, your name appears here for everyone in the class, with how many hints you used.</p>
+<div class="namerow"><input id="nm" maxlength="40" placeholder="Your name (add it before you start)" aria-label="Your name for the class board" autocomplete="name"><button class="btn" id="nmSave">Save name</button><button class="btn primary" id="postBtn" style="display:none">Post my solve</button></div>
+<p id="boardMsg">Connecting to the class board…</p>
+<ul id="solvers"></ul>
+</section>
+
+<details>
+<summary>How it works</summary>
+<p>Every letter belongs to exactly one theme word. Drag through neighboring letters (across, up, down or diagonal) to spell a word, or tap letters one at a time and tap the last one again to submit. Theme words turn blue. One word, the <b>spangram</b>, names the theme and stretches from one side of the grid to the other; it turns yellow.</p>
+<p>Stuck? <b>Hint</b> outlines the letters of one theme word. Hints show in your result and on the class board, so use them when you need them.</p>
+<p>Each puzzle mixes PHR 933 (policy, law, access) with PHR 936 (neurology pharmacotherapy). When you finish, every word is explained, and a tag shows which course it came from.</p>
+</details>
+<p class="note">Words drawn from the PHR 933 and PHR 936 Fall 2026 lecture slides and the PHR 933 Four by Four student groups.</p>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const P=[{"id": "s1", "cls": "Puzzle 1", "clue": "Controlled, but less so", "theme": "Schedule IV drugs from both courses", "grid": "AMANFARDIIODTOLMELIMLTBMPDENORELOZAEDHCSRXULEFOU", "words": [{"w": "SCHEDULEFOUR", "path": [39, 38, 37, 30, 36, 42, 43, 44, 45, 46, 47, 40], "span": true, "note": "Schedule IV: accepted medical use and lower abuse potential than Schedules I–III. Every word in this grid is C-IV.", "src": "PHR 933 Class 10 (CSA scheduling); PHR 936 Sleep slides 29–31, 37", "course": "both"}, {"w": "ZOLPIDEM", "path": [33, 32, 31, 24, 18, 25, 26, 19], "note": "Z-hypnotic with added selectivity for GABA-A α1; sex-based dosing (women start at 5 mg). DEA schedule IV.", "src": "PHR 936 Sleep Physiology & Pharmacotherapy, slide 30; PHR 933 Schedule IV group", "course": "both"}, {"w": "MODAFINIL", "path": [15, 10, 11, 5, 4, 9, 3, 8, 14], "note": "Wake-promoting agent for narcolepsy, likely via ↑ dopamine signaling; fewer sympathomimetic effects and lower abuse potential (C-IV) than amphetamines.", "src": "PHR 936 Sleep Physiology & Pharmacotherapy, slide 37; PHR 933 Schedule IV group", "course": "both"}, {"w": "TRAMADOL", "path": [12, 6, 0, 1, 2, 7, 13, 20], "note": "An opioid in Schedule IV, not II. Grouped with the phenylpropylamines on the opioid categories slide.", "src": "PHR 933 Schedule IV group; PHR 936 Pain Physiology & Pharmacology, slide 30", "course": "both"}, {"w": "LEMBOREXANT", "path": [17, 16, 23, 22, 28, 29, 35, 41, 34, 27, 21], "note": "Dual orexin receptor antagonist for insomnia. DEA schedule IV; extensive CYP3A4 metabolism, so avoid with inhibitors.", "src": "PHR 936 Sleep Physiology & Pharmacotherapy, slide 31", "course": "936"}]}, {"id": "s2", "cls": "Puzzle 2", "clue": "Accepted use, high potential for abuse", "theme": "Schedule II stimulants and opioids", "grid": "OWTUDENIIELHLTRFCLANESALTAADERNCIDAEYONYSNLCEVVA", "words": [{"w": "SCHEDULETWO", "path": [21, 16, 11, 5, 4, 3, 10, 9, 2, 1, 0], "span": true, "note": "Schedule II: accepted medical use with high potential for abuse. Every word here is C-II.", "src": "PHR 933 Class 10 (Schedule II group); PHR 936 Sleep slide 38", "course": "both"}, {"w": "FENTANYL", "path": [15, 20, 19, 24, 25, 30, 36, 42], "note": "Phenylpiperidine opioid; IV/IN fentanyl has rapid onset (minutes) and brief effect. Drug-checking test strips also look for it.", "src": "PHR 936 Pain Physiology slide 30 and Acute & Postop Pain; PHR 933 Schedule II group and Class 17", "course": "both"}, {"w": "COCAINE", "path": [43, 37, 31, 26, 32, 38, 44], "note": "Schedule II, not Schedule I: it still has an accepted medical use.", "src": "PHR 933 Schedule II group (Class 10)", "course": "933"}, {"w": "ADDERALL", "path": [34, 33, 27, 28, 29, 22, 17, 23], "note": "Mixed amphetamine salts for narcolepsy and ADHD. Amphetamines give a larger DA/NE 'hit' than methylphenidate; all are C-II. The Adderall shortage was PHR 933's policy-process case.", "src": "PHR 936 Sleep slide 38; PHR 933 Schedule II group and Class 3", "course": "both"}, {"w": "RITALIN", "path": [14, 8, 13, 18, 12, 7, 6], "note": "Methylphenidate blocks DAT and NET; C-II.", "src": "PHR 936 Sleep Physiology & Pharmacotherapy, slide 38", "course": "936"}, {"w": "VYVANSE", "path": [45, 39, 46, 47, 41, 40, 35], "note": "Lisdexamfetamine, a prodrug amphetamine; C-II.", "src": "PHR 936 Sleep slide 38; PHR 933 student group 'Prodrugs'", "course": "both"}]}, {"id": "s3", "cls": "Puzzle 3", "clue": "Full, partial, and against", "theme": "Medications for opioid use disorder", "grid": "RENGOUPNIONDUEHRIBTBPTRIREAIVVDAXNEIMIHOLTETADOR", "words": [{"w": "TREATINGOUD", "path": [18, 24, 25, 26, 21, 16, 10, 3, 4, 5, 11], "span": true, "note": "The four words cover all three mechanisms: full agonist, partial agonist and antagonist.", "src": "PHR 933 Class 14 (Principles of medications for OUD)", "course": "933"}, {"w": "METHADONE", "path": [36, 42, 43, 38, 44, 45, 39, 33, 34], "note": "Full μ agonist. Agonist-based treatments are highly effective at improving long-term survival; continue chronic methadone through surgery.", "src": "PHR 933 Class 14; PHR 936 Chronic Pain slide 22 and Acute & Postop Pain slide 25", "course": "both"}, {"w": "BUPRENORPHINE", "path": [19, 12, 6, 0, 1, 2, 9, 15, 20, 14, 8, 7, 13], "note": "Partial agonist. Federal laws (DATA, CARA, SUPPORT, MATE) widened access; continue it perioperatively.", "src": "PHR 933 Classes 14–15; PHR 936 Acute & Postop Pain slide 25", "course": "both"}, {"w": "VIVITROL", "path": [28, 23, 29, 35, 41, 47, 46, 40], "note": "Extended-release naltrexone injection, the antagonist option. A long-acting formulation that is never handed to the patient.", "src": "PHR 933 Class 14, 'Long-acting formulations', slide 8", "course": "933"}, {"w": "BRIXADI", "path": [17, 22, 27, 32, 31, 30, 37], "note": "Long-acting injectable buprenorphine, also never handed to the patient.", "src": "PHR 933 Class 14, 'Long-acting formulations', slide 8", "course": "933"}]}, {"id": "s4", "cls": "Puzzle 4", "clue": "From the plant, by prescription", "theme": "FDA-approved cannabinoid products", "grid": "ANAROLCNMINSECABITOSAMEELIDIPSEXLODOBINRRSANODNY", "words": [{"w": "CANNABIS", "path": [6, 0, 1, 7, 14, 15, 16, 11], "span": true, "note": "Every word is an FDA-approved cannabinoid product or ingredient, as opposed to state-legal medical cannabis.", "src": "PHR 933 Class 8, 'FDA-Approved Cannabinoid Products'", "course": "933"}, {"w": "EPIDIOLEX", "path": [23, 28, 27, 26, 25, 18, 24, 30, 31], "note": "Cannabidiol: negative allosteric modulator at CB1, approved for Lennox-Gastaut syndrome, Dravet syndrome and tuberous sclerosis. CYP3A4/2C19 inhibitors call for a CBD dose reduction.", "src": "PHR 936 Antiseizure Drugs, slide 50; PHR 933 Class 8", "course": "both"}, {"w": "MARINOL", "path": [8, 2, 3, 9, 10, 4, 5], "note": "Dronabinol capsules.", "src": "PHR 933 Class 8", "course": "933"}, {"w": "SYNDROS", "path": [41, 47, 46, 45, 40, 35, 29], "note": "Dronabinol oral solution.", "src": "PHR 933 Class 8", "course": "933"}, {"w": "CESAMET", "path": [13, 12, 19, 20, 21, 22, 17], "note": "Nabilone, a synthetic cannabinoid.", "src": "PHR 933 Class 8", "course": "933"}, {"w": "DRONABINOL", "path": [34, 39, 44, 43, 42, 36, 37, 38, 33, 32], "note": "Synthetic THC, the ingredient in Marinol and Syndros; Schedule III.", "src": "PHR 933 Class 8 and Schedule III group (Class 10)", "course": "933"}]}, {"id": "s5", "cls": "Puzzle 5", "clue": "Handle with care after 65", "theme": "Beers list drugs that can cloud cognition", "grid": "RIPEEDTTNMPIIYILIDYMLORURLAZETGDANSIIABENCNGBRAI", "words": [{"w": "AGINGBRAIN", "path": [37, 30, 36, 42, 43, 44, 45, 46, 47, 40], "span": true, "note": "Each word is on the Beers list or the dementia lecture's list of medications that may adversely affect cognition.", "src": "PHR 936 Dementia Pharmacotherapy, slide 3 (cites 2023 AGS Beers Criteria); PHR 933 student group 'Beers List drugs'", "course": "both"}, {"w": "BENADRYL", "path": [38, 39, 33, 32, 31, 24, 18, 25], "note": "Diphenhydramine: a first-generation antihistamine with significant anticholinergic effects, including delirium.", "src": "PHR 936 Sleep slide 32 and Dementia slide 3; PHR 933 Beers group", "course": "both"}, {"w": "ZOLPIDEM", "path": [27, 21, 15, 10, 11, 5, 4, 9], "note": "A sedative-hypnotic; on the Beers list and the cognition list. Also C-IV (see Puzzle 1).", "src": "PHR 936 Dementia slide 3; PHR 933 Beers group", "course": "both"}, {"w": "AMITRIPTYLINE", "path": [26, 19, 12, 6, 0, 1, 2, 7, 13, 20, 14, 8, 3], "note": "TCA with strong H1 and muscarinic blockade; TCAs are on the cognition list.", "src": "PHR 936 Sleep slide 33 (receptor table) and Dementia slide 3; PHR 933 Beers group", "course": "both"}, {"w": "DIURETICS", "path": [17, 16, 23, 22, 28, 29, 35, 41, 34], "note": "On the dementia lecture's list of medications that may adversely affect cognition.", "src": "PHR 936 Dementia Pharmacotherapy, slide 3", "course": "936"}]}, {"id": "s6", "cls": "Puzzle 6", "clue": "Not for two", "theme": "Teratogens from both courses", "grid": "ETAGNAAOPMENVTIARCIORPYYDINPMCNEHLOOTYNANPOIETEH", "words": [{"w": "AVOIDINPREGNANCY", "path": [6, 12, 19, 18, 24, 25, 26, 21, 16, 10, 3, 4, 5, 11, 17, 22], "span": true, "note": "Each drug has a teratogenic risk flagged in class.", "src": "PHR 933 student groups 'Drugs that shouldn't be used in pregnancy' and 'Antiseizure drugs to avoid in pregnancy'; PHR 936 Epilepsy and Headache", "course": "both"}, {"w": "PHENYTOIN", "path": [27, 32, 31, 30, 37, 36, 42, 43, 38], "note": "Fetal hydantoin syndrome (5–10%): poor growth, craniofacial abnormalities, cleft lip/palate, heart defects.", "src": "PHR 936 Antiseizure Drugs, slide 15; PHR 933 student group", "course": "both"}, {"w": "TOPIRAMATE", "path": [13, 7, 8, 14, 20, 15, 9, 2, 1, 0], "note": "Teratogenic; avoid it (and valproate, ACE inhibitors, ARBs) for migraine prevention in pregnancy.", "src": "PHR 936 Headache slides 29 and 34; PHR 933 student group", "course": "both"}, {"w": "MYCOPHENOLATE", "path": [28, 23, 29, 35, 41, 47, 46, 40, 34, 33, 39, 45, 44], "note": "An immunosuppressant on the PHR 933 class list of drugs that shouldn't be used in pregnancy.", "src": "PHR 933 student group 'Drugs that shouldn't be used in pregnancy'", "course": "933"}]}];
+const COLS=6,ROWS=8,COL="pathways_solves";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1900)}
+
+/* saved progress: {pid:{found:[word...], order:[word|'H'...], hints:n, hintWord:str|null, done:bool}} */
+let store={};try{store=JSON.parse(localStorage.getItem("pathwaysProg")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("pathwaysProg",JSON.stringify(store))}catch(e){}};
+let uid=null;try{uid=localStorage.getItem("pathwaysUid")}catch(e){}
+if(!uid){uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9-]/g,"");try{localStorage.setItem("pathwaysUid",uid)}catch(e){}}
+let myName="";try{myName=localStorage.getItem("pathwaysName")||""}catch(e){}
+$("#nm").value=myName;
+
+let cur,st,path=[],dragging=false,moved=false;
+const pick=$("#pick");
+function fillPick(){const v=pick.value;pick.innerHTML=P.map(p=>`<option value="${p.id}">${esc(p.cls)}${store[p.id]&&store[p.id].done?" ✓":""}</option>`).join("");if(v)pick.value=v}
+fillPick();
+
+const cells=[];
+for(let i=0;i<COLS*ROWS;i++){const b=document.createElement("button");b.className="cell";b.type="button";b.dataset.i=i;b.setAttribute("role","gridcell");$("#grid").appendChild(b);cells.push(b)}
+
+function owner(i){return cur.words.find(w=>w.path.includes(i))}
+function isFound(i){const w=owner(i);return w&&st.found.includes(w.w)}
+function adj(a,b){const ra=Math.floor(a/COLS),ca=a%COLS,rb=Math.floor(b/COLS),cb=b%COLS;return a!==b&&Math.abs(ra-rb)<=1&&Math.abs(ca-cb)<=1}
+
+function load(id){
+ cur=P.find(p=>p.id===id);pick.value=id;
+ st=store[id]||(store[id]={found:[],order:[],hints:0,hintWord:null,done:false});
+ path=[];$("#clue").textContent=cur.clue;$("#nTotal").textContent=cur.words.length;
+ cells.forEach((b,i)=>{b.textContent=cur.grid[i];});
+ render();renderEnd();renderBoard();
+}
+function render(){
+ cells.forEach((b,i)=>{const w=owner(i);const f=w&&st.found.includes(w.w);
+  b.className="cell"+(f?(w.span?" span":" found"):"")+(path.includes(i)?" sel":"")+(!f&&st.hintWord&&w&&w.w===st.hintWord?" hint":"");
+  b.disabled=!!f||st.done;
+  b.setAttribute("aria-label",cur.grid[i]+(f?`, part of ${w.w}`:"")+(path.includes(i)?", selected":""));});
+ $("#nFound").textContent=st.found.length;
+ $("#word").textContent=path.map(i=>cur.grid[i]).join("");
+ $("#subBtn").disabled=path.length<2||st.done;$("#clearBtn").disabled=!path.length;
+ $("#hintBtn").disabled=st.done;
+ $("#hintN").textContent=st.hints?`Hints used: ${st.hints}`:"";
+ drawLines();
+}
+function center(i){const g=$("#stage").getBoundingClientRect(),r=cells[i].getBoundingClientRect();return[r.left-g.left+r.width/2,r.top-g.top+r.height/2]}
+function drawLines(){
+ const svg=$("#lines");const w=$("#stage").clientWidth;const sw=Math.max(8,w/22);let h="";
+ const seg=(p,col)=>{for(let k=1;k<p.length;k++){const[a,b]=center(p[k-1]),[c,d]=center(p[k]);h+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>`}};
+ cur.words.forEach(x=>{if(st.found.includes(x.w))seg(x.path,x.span?"var(--span)":"var(--theme)")});
+ seg(path,"var(--sel)");svg.innerHTML=h;
+}
+
+/* selection: drag, or tap-tap with a second tap on the last letter to submit */
+function cellAt(x,y){const el=document.elementFromPoint(x,y);const c=el&&el.closest&&el.closest(".cell");if(!c)return null;
+ const r=c.getBoundingClientRect();const dx=x-(r.left+r.width/2),dy=y-(r.top+r.height/2);
+ return Math.hypot(dx,dy)<=r.width*0.42?+c.dataset.i:null}
+function tryAdd(i){
+ if(i==null||isFound(i))return;
+ if(path.length>1&&i===path[path.length-2]){path.pop();render();return}
+ if(path.includes(i))return;
+ if(!path.length||adj(path[path.length-1],i)){path.push(i);render()}
+}
+$("#grid").addEventListener("pointerdown",e=>{
+ const c=e.target.closest(".cell");if(!c||st.done)return;const i=+c.dataset.i;if(isFound(i))return;
+ e.preventDefault();
+ if(path.length&&i===path[path.length-1]&&path.length>1){submit();return}
+ if(path.length&&!path.includes(i)&&adj(path[path.length-1],i)){path.push(i)}
+ else if(!path.includes(i)){path=[i]}
+ dragging=true;moved=false;render();
+});
+window.addEventListener("pointermove",e=>{if(!dragging)return;const i=cellAt(e.clientX,e.clientY);const before=path.length;tryAdd(i);if(path.length!==before)moved=true});
+window.addEventListener("pointerup",()=>{if(!dragging)return;dragging=false;if(moved&&path.length>1)submit()});
+window.addEventListener("pointercancel",()=>{dragging=false});
+
+function submit(){
+ const word=path.map(i=>cur.grid[i]).join("");
+ const hit=cur.words.find(w=>w.w===word&&!st.found.includes(w.w));
+ if(hit&&hit.path.length===path.length&&hit.path.every((c,k)=>c===path[k])){
+  st.found.push(hit.w);st.order.push(hit.span?"S":"W");if(st.hintWord===hit.w)st.hintWord=null;
+  toast(hit.span?"Spangram!":"Theme word");path=[];
+  if(st.found.length===cur.words.length){st.done=true;save();fillPick();render();renderEnd();recordSolve();return}
+  save();render();return}
+ const bad=$("#word");
+ if(hit)toast("Right word: try a different path through the letters");
+ else if(st.found.includes(word))toast("Already found");
+ else if(word.length<4)toast("Too short");
+ else toast("Not a theme word");
+ bad.classList.remove("bad");void bad.offsetWidth;bad.classList.add("bad");
+ path=[];setTimeout(render,250);
+}
+$("#subBtn").addEventListener("click",()=>{if(path.length>1)submit()});
+$("#clearBtn").addEventListener("click",()=>{path=[];render()});
+$("#hintBtn").addEventListener("click",()=>{
+ if(st.done)return;
+ if(st.hintWord&&!st.found.includes(st.hintWord)){toast("Find the outlined word first");return}
+ const left=cur.words.filter(w=>!st.found.includes(w.w));
+ const target=left.find(w=>!w.span)||left[0];if(!target)return;
+ st.hintWord=target.w;st.hints++;st.order.push("H");save();render();toast("Letters outlined in purple");
+});
+
+function renderEnd(){
+ const e=$("#end");if(!st.done){e.style.display="none";return}
+ e.style.display="block";
+ $("#endT").textContent=st.hints?"Solved":"Solved with no hints";
+ $("#endS").textContent=`${cur.theme}. ${st.hints?`${st.hints} hint${st.hints>1?"s":""} used.`:""}`;
+ $("#emo").textContent=st.order.map(x=>x==="S"?"🟡":x==="H"?"💡":"🔵").join("");
+ const tag=c=>c==="both"?"PHR 933 + 936":c==="933"?"PHR 933":"PHR 936";
+ $("#endWhy").innerHTML=cur.words.map(w=>`<div class="why${w.span?" span":""}"><b>${esc(w.w)}</b>${w.span?" · spangram":""}<span class="tag">${tag(w.course)}</span><p>${esc(w.note)}</p><p class="src">${esc(w.src)}</p></div>`).join("");
+}
+$("#again").addEventListener("click",()=>{store[cur.id]={found:[],order:[],hints:0,hintWord:null,done:false};save();fillPick();load(cur.id);scrollTo({top:0,behavior:"smooth"})});
+$("#next").addEventListener("click",()=>{const i=P.findIndex(p=>p.id===cur.id);const n=P.slice(i+1).concat(P.slice(0,i)).find(p=>!(store[p.id]&&store[p.id].done))||P[(i+1)%P.length];load(n.id);scrollTo({top:0,behavior:"smooth"})});
+$("#copy").addEventListener("click",async()=>{const nmv=$("#nm").value.trim();const txt=`Pathways (PHR 933 × 936)${nmv?" · "+nmv:""}\n${cur.cls}: ${cur.clue}\n`+st.order.map(x=>x==="S"?"🟡":x==="H"?"💡":"🔵").join("");
+ try{await navigator.clipboard.writeText(txt);toast("Copied")}catch(e){toast("Copy not allowed here")}});
+pick.addEventListener("change",()=>load(pick.value));
+let rz;window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(drawLines,80)});
+
+/* class board */
+let db=null,all=[],boardReady=false,pending=[];
+function renderBoard(){
+ const ul=$("#solvers");ul.textContent="";
+ $("#postBtn").style.display=pending.length&&db?"":"none";
+ if(!db||!boardReady)return;
+ const rows=all.filter(d=>d.p===cur.id).sort((x,y)=>(+x.t||0)-(+y.t||0));
+ $("#boardMsg").textContent=pending.length&&!$("#nm").value.trim()?"Add your name above, then press Post to put your solve on the board.":(rows.length?`${rows.length} student${rows.length>1?"s have":" has"} finished ${cur.cls}.`:`No one has finished ${cur.cls} yet. Be the first.`);
+ rows.forEach((d,i)=>{const li=document.createElement("li");const a=document.createElement("span");a.textContent=`${i+1}. ${String(d.name||"Someone").slice(0,40)}${d.u===uid?" (you)":""}`;
+  const m=document.createElement("span");m.className="m";const h=Number.isInteger(d.h)?d.h:0;m.textContent=h?`${h} hint${h>1?"s":""}`:"no hints";li.append(a,m);ul.append(li)});
+}
+async function flush(){
+ if(!pending.length||!db)return;const name=$("#nm").value.trim().slice(0,40);if(!name){renderBoard();return}
+ for(const x of pending.slice()){try{await db.collection(COL).doc(`${uid}_${x.p}`).set({u:uid,name,p:x.p,h:x.h,t:x.t});pending=pending.filter(y=>y!==x)}catch(e){toast("Couldn't post right now. Try again.");break}}
+ renderBoard()}
+function recordSolve(){pending=pending.filter(x=>x.p!==cur.id);pending.push({p:cur.id,h:Math.min(st.hints,20),t:Date.now()});if($("#nm").value.trim())flush();else{renderBoard();toast("Add your name on the class board to post your solve")}}
+$("#postBtn").addEventListener("click",()=>{if(!$("#nm").value.trim()){$("#nm").focus();renderBoard();return}flush()});
+$("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim().slice(0,40);myName=name;try{localStorage.setItem("pathwaysName",name)}catch(e){}
+ if(!name){toast("Type a name first");return}
+ if(pending.length)await flush();
+ const mine=all.filter(x=>x.u===uid&&x.name!==name);
+ if(db&&mine.length){try{for(const d of mine)await db.collection(COL).doc(`${uid}_${d.p}`).set({u:uid,name,p:d.p,h:d.h,t:d.t});toast("Name updated")}catch(e){toast("Couldn't update your name")}}else toast("Name saved")});
+(()=>{
+ try{firebase.initializeApp({apiKey:"AIzaSyCkDuVJ35MIVMzOWgBvv4vzWPIDI-FUI1c",authDomain:"phr933.firebaseapp.com",projectId:"phr933",storageBucket:"phr933.firebasestorage.app",messagingSenderId:"315384569618",appId:"1:315384569618:web:ed5ef66d0e31756c46ddcb"},"pathways");db=firebase.app("pathways").firestore()}
+ catch(e){db=null;$("#boardMsg").textContent="The class board isn't available right now.";return}
+ const timer=setTimeout(()=>{if(!boardReady)$("#boardMsg").textContent="The class board can't be reached yet."},10000);
+ db.collection(COL).onSnapshot(snap=>{clearTimeout(timer);all=snap.docs.map(d=>d.data()||{});boardReady=true;renderBoard()},
+  err=>{clearTimeout(timer);$("#boardMsg").textContent="The class board isn't available right now."});
+})();
+load((P.find(p=>!(store[p.id]&&store[p.id].done))||P[0]).id);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawLines);
+}
+</script>
+</body>
+</html>
