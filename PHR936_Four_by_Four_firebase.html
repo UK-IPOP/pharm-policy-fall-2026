@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHR 936 Four by Four</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a daily word-puzzle for pharmacy students — brisk, friendly, exact
+   IDEA: a newspaper puzzle page; sixteen tiles, find four groups of four from your own lectures
+   PICTURE: the 4x4 tile board itself, opened mid-puzzle, with solved bands stacking above it
+   COLOUR and TYPE: warm newsprint white, ink black, four flat group colours (yellow, green, blue, purple); Libre Franklin heavy caps on tiles
+   LAYOUT: modest title + topic picker, the board, controls under it, then the "why" panel after a puzzle ends */
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#121212);--ink:light-dark(#121212,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);
+--tile:light-dark(#efede6,#2a2a2a);--tileOn:light-dark(#5a594e,#d9d7cc);--tileOnInk:light-dark(#fff,#121212);--line:light-dark(#dcd8cc,#3a3a3a);
+--g0:#f4d35e;--g1:#9fcb72;--g2:#a6c4ef;--g3:#c39be0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:620px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 16px;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1{font-size:clamp(28px,6vw,38px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.5px}
+h1 small{display:block;font-size:14px;font-weight:600;color:var(--mute);letter-spacing:0;margin-top:6px}
+select{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);max-width:100%}
+.topic{margin:16px 0 4px;font-size:15px;color:var(--mute)}.topic b{color:var(--ink)}
+.prompt{margin:2px 0 14px;font-size:16px}
+#solved,#board{display:grid;gap:8px}
+#board{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tile{aspect-ratio:1.35/1;border:0;border-radius:8px;background:var(--tile);color:var(--ink);font:800 clamp(11px,2.6vw,15px)/1.15 "Libre Franklin",sans-serif;text-transform:uppercase;padding:6px;cursor:pointer;overflow-wrap:normal;word-break:normal;transition:transform .12s}
+.tile.long{font-size:clamp(9px,2.15vw,13px)}.tile.xlong{font-size:clamp(8.5px,1.9vw,12px)}
+.tile[aria-pressed=true]{background:var(--tileOn);color:var(--tileOnInk)}
+.tile:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+.band{border-radius:8px;padding:12px 10px;text-align:center;color:#121212;animation:pop .35s ease}
+.band b{display:block;font-weight:800;text-transform:uppercase;font-size:15px}.band span{font-size:14px;text-transform:uppercase}
+.c0{background:var(--g0)}.c1{background:var(--g1)}.c2{background:var(--g2)}.c3{background:var(--g3)}
+.status{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px 0 12px;font-size:15px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--tileOn)}.dot.gone{background:transparent;border:1.5px solid var(--line)}
+.ctrls{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.btn{font:600 16px "Libre Franklin",sans-serif;min-height:44px;padding:0 20px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--ink);color:var(--bg)}.btn:disabled{opacity:.35;cursor:default}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+#toast.on{opacity:1}
+.shake{animation:shake .4s}
+#end{margin-top:26px;display:none}
+#end h2{font-size:24px;margin:0 0 6px;font-weight:800}
+.why{border-left:6px solid;padding:8px 12px;margin:10px 0;background:light-dark(#faf8f1,#1b1b1b);border-radius:0 8px 8px 0}
+.why b{text-transform:uppercase;font-size:14px}.why p{margin:4px 0 0;font-size:15px}.why .src{color:var(--mute);font-size:13px}
+.grid{font-size:22px;line-height:1.1;letter-spacing:2px;margin:8px 0}
+#boardBox{margin-top:26px;border:2px solid var(--ink);border-radius:12px;padding:14px 16px}
+#boardBox h2{font-size:20px;margin:0 0 4px;font-weight:800}
+.namerow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+.namerow input{flex:1 1 200px;font:16px "Libre Franklin",sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+#solvers{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+#solvers li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:light-dark(#f4f2ea,#1e1e1e);font-size:15px}
+#solvers li .m{color:var(--mute);font-size:13px;white-space:nowrap}
+#solvers li button{font:600 13px "Libre Franklin",sans-serif;border:0;background:none;color:var(--mute);cursor:pointer;min-height:32px;text-decoration:underline}
+#boardMsg{font-size:14px;color:var(--mute);margin:6px 0 0}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:15px;color:var(--mute)}
+summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(min-width:980px){
+ .wrap{max-width:1160px;display:grid;grid-template-columns:minmax(0,620px) minmax(300px,1fr);column-gap:36px;row-gap:0;align-items:start}
+ .wrap>*{grid-column:1}
+ #boardBox{grid-column:2;grid-row:1 / span 40;margin-top:0;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@keyframes pop{from{transform:scale(.96);opacity:.4}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.band,.shake{animation:none}.tile{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Four by Four<small>PHR 936 · Neurology</small></h1>
+<label><span class="note" style="display:block;margin:0 0 4px">Pick a puzzle</span><select id="pick" aria-label="Choose a puzzle"></select></label>
+</header>
+<p class="topic" id="topic"></p>
+<p class="prompt">Find four groups of four. Select four tiles and press <b>Submit</b>. You can make four mistakes.</p>
+<div id="solved"></div>
+<div id="board" role="group" aria-label="Puzzle tiles" style="margin-top:8px"></div>
+<div class="status" id="status" aria-live="polite"></div>
+<div class="ctrls">
+<button class="btn" id="shuf">Shuffle</button>
+<button class="btn" id="clear">Deselect all</button>
+<button class="btn primary" id="sub" disabled>Submit</button>
+</div>
+<section id="end" aria-live="polite">
+<h2 id="endT"></h2>
+<div class="grid" id="endG"></div>
+<div id="endWhy"></div>
+<div class="ctrls" style="justify-content:flex-start;margin-top:12px">
+<button class="btn" id="copy">Copy my result</button>
+<button class="btn" id="again">Play again</button>
+<button class="btn primary" id="next">Next puzzle</button>
+</div>
+</section>
+<section id="boardBox" aria-live="polite">
+<h2>Class board</h2>
+<p class="note" style="margin:0">Each time you solve a group, your name appears here under that color for everyone in the class.</p>
+<div class="namerow"><input id="nm" maxlength="40" placeholder="Your name (add it before you start)" aria-label="Your name for the class board" autocomplete="name"><button class="btn" id="nmSave">Save name</button><button class="btn primary" id="postBtn" style="display:none">Post my solve</button></div>
+<p id="boardMsg">Connecting to the class board…</p>
+<ul id="solvers"></ul>
+</section>
+<details>
+<summary>How it works</summary>
+<p>Block puzzles cover one block of PHR 936; Mixed puzzles pull groups from any block, plus a little wordplay, so you won’t know where a group comes from until you solve it. Groups run from most direct (yellow) to trickiest (purple), and some tiles are planted to fit more than one group. When a puzzle ends, every group is listed with an explanation and the lecture slides it came from.</p>
+<p>Your puzzle progress is saved in this browser. The class board is shared: each time you solve a group, your name posts under that group’s color. Group names stay hidden on the board until you solve them yourself. No account needed.</p>
+</details>
+<p class="note">Puzzles drawn from the PHR 936 Fall 2026 lecture slides in the Canvas modules (Blocks 1–4).</p>
+</div>
+<div id="toast" role="status"></div>
+<script>
+{
+const P=[{"id": "n1", "cls": "Block 1 · Sleep", "title": "Sleep", "block": "Block 1", "g": [{"n": "GABA-A modulators used for insomnia", "w": ["Temazepam", "Triazolam", "Zolpidem", "Eszopiclone"], "why": "Benzodiazepines (temazepam, triazolam) and Z-hypnotics (zolpidem, eszopiclone) are positive allosteric modulators of GABA-A receptors; the Z-drugs are more selective for the α1 subunit. All are C-IV.", "src": "Sleep Physiology & Pharmacotherapy, slides 28–30", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Wake-promoting agents for narcolepsy", "w": ["Modafinil", "Armodafinil", "Solriamfetol", "Pitolisant"], "why": "Modafinil/armodafinil (likely ↑ dopamine signaling), solriamfetol (DA/NE reuptake inhibitor) and pitolisant (H3 antagonist/inverse agonist that ↑ histamine release) treat excessive daytime sleepiness.", "src": "Sleep Physiology & Pharmacotherapy, slides 37 and 39", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Restless legs syndrome treatments", "w": ["Pramipexole", "Pregabalin", "Gabapentin", "Ferrous sulfate"], "why": "Iron replacement is first line when iron indices are low-normal; gabapentinoids cause no augmentation; dopamine agonists like pramipexole work short term but augmentation limits daily use.", "src": "Sleep Physiology & Pharmacotherapy, slides 48–50", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Act on orexin receptors", "w": ["Suvorexant", "Lemborexant", "Daridorexant", "Oveporexton"], "why": "Suvorexant, lemborexant and daridorexant are dual orexin receptor antagonists for insomnia. Oveporexton is the planted tile: a selective orexin-2 receptor agonist for narcolepsy, where orexin neurons are lost.", "src": "Sleep Physiology & Pharmacotherapy, slides 31, 36 and 41", "from": "Block 1: Sleep (Sep 2, 9)"}]}, {"id": "n2", "cls": "Block 2 · Pain and headache", "title": "Pain and headache", "block": "Block 2", "g": [{"n": "Triptans", "w": ["Sumatriptan", "Rizatriptan", "Eletriptan", "Naratriptan"], "why": "5-HT1B/1D agonists for moderate–severe migraine attacks. Avoid in CAD or uncontrolled hypertension; rizatriptan needs a reduced dose with propranolol.", "src": "Headache, slide 19", "from": "Block 2: Headache (Oct 12)"}, {"n": "NSAIDs", "w": ["Celecoxib", "Ketorolac", "Meloxicam", "Naproxen"], "why": "COX inhibitors. Celecoxib is COX-2 selective (lower GI risk), meloxicam is dosed once daily, naproxen twice daily, and ketorolac is the IV option.", "src": "Pain Physiology & Pharmacology, slides 15 and 22", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}, {"n": "First-line systemic options for neuropathic pain", "w": ["Duloxetine", "Nortriptyline", "Pregabalin", "Gabapentin"], "why": "SNRIs (duloxetine), TCAs (nortriptyline, a secondary amine that is better tolerated than amitriptyline) and gabapentinoids are the reasonable first systemic choices.", "src": "Neuropathic Pain, slides 9–11 and 27", "from": "Block 2: Neuropathic Pain Management (Oct 5, 7)"}, {"n": "Target CGRP for migraine prevention", "w": ["Erenumab", "Galcanezumab", "Atogepant", "Rimegepant"], "why": "Erenumab and galcanezumab are monoclonal antibodies; atogepant and rimegepant are gepants (small-molecule CGRP receptor antagonists). Rimegepant is labeled only for episodic migraine prevention.", "src": "Headache, slides 22–24; AHS 2024 position statement on CGRP therapies (Canvas reading)", "from": "Block 2: Headache (Oct 12)"}]}, {"id": "n3", "cls": "Block 3 · Epilepsy and Parkinson's", "title": "Epilepsy and Parkinson's", "block": "Block 3", "g": [{"n": "Antiseizure drugs that block sodium channels", "w": ["Phenytoin", "Carbamazepine", "Lamotrigine", "Lacosamide"], "why": "All four sit under voltage-gated Na+ channels on the antiseizure-drug mechanism map.", "src": "Antiseizure Drugs, slides 4–8", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Dopamine agonists", "w": ["Pramipexole", "Ropinirole", "Rotigotine", "Apomorphine"], "why": "Stimulate dopamine receptors directly, so they don't need conversion the way levodopa does. Pramipexole also showed up in Block 1 for restless legs.", "src": "Parkinson Disease Therapeutics, slide 7", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Slow levodopa breakdown (MAO-B and COMT inhibitors)", "w": ["Selegiline", "Rasagiline", "Entacapone", "Opicapone"], "why": "MAO-B inhibitors (selegiline, rasagiline) and COMT inhibitors (entacapone, opicapone) block enzymes that break down dopamine and levodopa, extending 'on' time.", "src": "Parkinson Disease Therapeutics, slides 7, 22 and 26", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Antiseizure drugs with other targets", "w": ["Levetiracetam", "Brivaracetam", "Ethosuximide", "Perampanel"], "why": "Levetiracetam and brivaracetam bind SV2A, ethosuximide blocks calcium channels, and perampanel blocks AMPA receptors. None of them is a sodium-channel blocker.", "src": "Antiseizure Drugs, slides 3–5", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}]}, {"id": "n4", "cls": "Block 4 · Dementia and MS", "title": "Dementia and MS", "block": "Block 4", "g": [{"n": "S1P receptor modulators for MS", "w": ["Fingolimod", "Siponimod", "Ozanimod", "Ponesimod"], "why": "Sphingosine-1-phosphate receptor modulators keep lymphocytes in lymph nodes ('stay-1-place'). They are moderately effective oral DMTs; watch for bradycardia and infection.", "src": "Multiple Sclerosis, slide 22", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "MS relapse and symptom management (not DMTs)", "w": ["Methyl­prednisolone", "Dalfampridine", "Baclofen", "Tizanidine"], "why": "None of these modifies the disease. High-dose methylprednisolone treats a relapse, dalfampridine is a symptomatic therapy, and baclofen and tizanidine are antispasmodics.", "src": "Multiple Sclerosis, slides 12–13 and 38", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Symptomatic Alzheimer's therapy", "w": ["Donepezil", "Rivastigmine", "Galantamine", "Memantine"], "why": "Cholinesterase inhibitors (donepezil, rivastigmine, galantamine) and the NMDA antagonist memantine treat symptoms. Rivastigmine is also indicated for Parkinson disease dementia.", "src": "Dementia Pharmacotherapy, slides 10–14", "from": "Block 4: Dementia (Nov 30, Dec 2)"}, {"n": "Monoclonal antibodies (Alzheimer's and MS)", "w": ["Lecanemab", "Donanemab", "Ocrelizumab", "Natalizumab"], "why": "Lecanemab and donanemab are anti-amyloid antibodies (the planted tiles that look like Alzheimer's symptom drugs); ocrelizumab (anti-CD20) and natalizumab (blocks CNS trafficking; PML risk) are high-efficacy MS DMTs.", "src": "Dementia Pharmacotherapy, slides 16–17; Multiple Sclerosis, slides 17–19", "from": "Block 4: Multiple Sclerosis (Dec 7) and Dementia (Nov 30, Dec 2)"}]}, {"id": "n5", "cls": "Mixed 1", "title": "Mixed review", "block": "Mixed", "g": [{"n": "Symptoms of narcolepsy", "w": ["Cataplexy", "Sleep paralysis", "Hypnagogic hallucinations", "Daytime sleepiness"], "why": "Excessive daytime sleepiness plus cataplexy (emotion-triggered muscle weakness), vivid hallucinations at sleep onset, and brief inability to move at sleep onset or waking.", "src": "Sleep Physiology & Pharmacotherapy, slide 35", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Phenanthrene opioids", "w": ["Morphine", "Codeine", "Hydromorphone", "Oxycodone"], "why": "The phenanthrene class on the opioid categories slide. Morphine is the reference opioid; codeine is a prodrug converted to morphine by CYP2D6.", "src": "Pain Physiology & Pharmacology, slides 30–32", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}, {"n": "Non-dopaminergic Parkinson's drugs", "w": ["Amantadine", "Istradefylline", "Trihexyphenidyl", "Benztropine"], "why": "Not dopamine agonists or levodopa enhancers: istradefylline blocks adenosine A2A receptors, trihexyphenidyl and benztropine block M1 muscarinic receptors, and amantadine is used for dyskinesia.", "src": "Parkinson Disease Therapeutics, slides 7–9", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Brain structures, translated", "w": ["Almond", "Seahorse", "Pine cone", "Little brain"], "why": "Amygdala = almond (Greek), hippocampus = seahorse (Greek), pineal gland = pine cone (Latin), cerebellum = little brain (Latin).", "src": "Neuroanatomy, slides 17, 18, 25 and 27", "from": "Block 1: Neuroanatomy, Neurophysiology & Neurotransmitters (Aug 24–31)"}]}, {"id": "n6", "cls": "Mixed 2", "title": "Mixed review", "block": "Mixed", "g": [{"n": "Treatments for obstructive sleep apnea", "w": ["CPAP", "Mandibular device", "Inspire", "Tirzepatide"], "why": "CPAP, a mandibular repositioning device, Inspire (an implanted hypoglossal nerve stimulator), and tirzepatide, FDA-approved for moderate-to-severe OSA in adults with obesity.", "src": "Sleep Physiology & Pharmacotherapy, slides 44–45", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Cardinal motor features of Parkinson's", "w": ["Bradykinesia", "Rigidity", "Rest tremor", "Postural instability"], "why": "The four motor features. Non-motor features (sleep, autonomic, psychiatric, cognitive) are listed beside them.", "src": "Parkinson Disease Therapeutics, slide 4", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Other MS DMTs (not highly effective, not S1P)", "w": ["Glatiramer", "Interferon beta", "Teriflunomide", "Dimethyl fumarate"], "why": "From the 'Other DMTs at a glance' slide: glatiramer (injection reactions, favorable reproductive safety), interferon beta (flu-like reactions, lower efficacy), teriflunomide (hepatotoxic, teratogenic), dimethyl fumarate (flushing/GI, lymphocyte monitoring).", "src": "Multiple Sclerosis, slides 12 and 23", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Phenylpiperidine opioids", "w": ["Fentanyl", "Remifentanil", "Meperidine", "Loperamide"], "why": "The phenylpiperidine class on the opioid categories slide. Loperamide is the planted tile: an antidiarrheal that is chemically a phenylpiperidine opioid.", "src": "Pain Physiology & Pharmacology, slide 30", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}]}, {"id": "n7", "cls": "Mixed 3", "title": "Mixed review", "block": "Mixed", "g": [{"n": "Cluster headache treatments", "w": ["Oxygen", "Verapamil", "Lithium", "Galcanezumab"], "why": "Acute: 100% oxygen at 12 L/min. Prophylaxis: verapamil (regular ECG), lithium (CMP monitoring), and galcanezumab at a different dose than for migraine.", "src": "Headache, slide 44", "from": "Block 2: Headache (Oct 12)"}, {"n": "Phenytoin adverse effects", "w": ["Nystagmus", "Ataxia", "Gingival hyperplasia", "Hirsutism"], "why": "Nystagmus occurs early; ataxia and diplopia are the most common dose-related effects; gingival hyperplasia and hirsutism occur in most patients.", "src": "Antiseizure Drugs, slide 13", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Wake-promoting neurotransmitters", "w": ["Acetylcholine", "Histamine", "Orexin", "Norepinephrine"], "why": "Acetylcholine, histamine, the monoamines (DA, NE, 5-HT) and orexin promote wakefulness; GABA and galanin promote sleep.", "src": "Sleep Physiology & Pharmacotherapy, slide 19", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "May worsen cognition in dementia", "w": ["Digoxin", "Diuretics", "Steroids", "H2 blockers"], "why": "All four are on the 'Medications That May Adversely Affect Cognition' list, alongside anticholinergics, benzodiazepines and antihistamines.", "src": "Dementia Pharmacotherapy, slide 3", "from": "Block 4: Dementia (Nov 30, Dec 2)"}]}, {"id": "n8", "cls": "Mixed 4", "title": "Mixed review", "block": "Mixed", "g": [{"n": "Sleep EEG features", "w": ["Alpha", "Theta", "Delta", "K-complex"], "why": "Alpha (8–12 Hz, calm), theta (4–8 Hz, light sleep), delta (0.5–4 Hz, N3/slow-wave sleep), and K-complexes, which suppress cortical arousal.", "src": "Sleep Physiology & Pharmacotherapy, slide 11", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Enzyme inducers that lower other drugs' levels", "w": ["Carbamazepine", "Phenytoin", "Phenobarbital", "Rifampin"], "why": "Carbamazepine (strong CYP3A4), phenytoin (CYP3A4, 2C, 2D) and phenobarbital (strong CYP2C and 3A) are inducers; rifampin is listed as an inducer that lowers phenytoin levels.", "src": "Antiseizure Drugs, slides 16, 18 and 43", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Autonomic signs of cluster headache", "w": ["Tearing", "Rhinorrhea", "Miosis", "Ptosis"], "why": "Ipsilateral cranial autonomic symptoms that accompany the excruciating unilateral orbital pain.", "src": "Headache, slide 42", "from": "Block 2: Headache (Oct 12)"}, {"n": "Hallmark pathology of dementias", "w": ["Lewy bodies", "Pick bodies", "Amyloid plaques", "Tangles"], "why": "Lewy bodies (α-synuclein) in Lewy body dementia, tau deposits and Pick bodies in frontotemporal dementia, Aβ plaques and tangles in Alzheimer's disease.", "src": "Dementia Pathophysiology, slide 3", "from": "Block 4: Dementia (Nov 30, Dec 2)"}]}, {"id": "n9", "cls": "Mixed 5", "title": "Mixed review", "block": "Mixed", "g": [{"n": "FDA-approved for migraine prevention (not CGRP)", "w": ["Propranolol", "Topiramate", "Divalproex", "Botox"], "why": "Propranolol, topiramate and divalproex are FDA-approved for migraine prevention; onabotulinumtoxinA (Botox) is approved for chronic migraine.", "src": "Headache, slides 28, 29 and 31", "from": "Block 2: Headache (Oct 12)"}, {"n": "Highly effective MS DMTs", "w": ["Ocrelizumab", "Ofatumumab", "Natalizumab", "Cladribine"], "why": "Anti-CD20 antibodies (ocrelizumab, ofatumumab), natalizumab (blocks CNS trafficking; PML risk) and cladribine (short-course immune reconstitution).", "src": "Multiple Sclerosis, slides 17, 19 and 20", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Can trigger restless legs", "w": ["Metoclopramide", "Caffeine", "Antihistamines", "Antipsychotics"], "why": "Exposure to these (and antidepressants) can provoke RLS, as can withdrawal from anticonvulsants, benzodiazepines and barbiturates.", "src": "Sleep Physiology & Pharmacotherapy, slide 47", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Antiseizure drugs with rash / SJS warnings", "w": ["Lamotrigine", "Carbamazepine", "Oxcarbazepine", "Phenytoin"], "why": "Each lists rash that can progress to Stevens-Johnson syndrome. Topiramate and divalproex are the planted antiseizure drugs; they belong with migraine prevention.", "src": "Antiseizure Drugs, slides 14, 17, 19 and 22", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}]}, {"id": "n10", "cls": "Mixed 6", "title": "Mixed review", "block": "Mixed", "g": [{"n": "Parasomnias", "w": ["Nightmares", "Sleepwalking", "Bruxism", "Sleep paralysis"], "why": "Examples of parasomnias, one of the six categories of sleep disorders.", "src": "Sleep Physiology & Pharmacotherapy, slide 25", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Parkinson's motor fluctuations and complications", "w": ["Wearing off", "On-off", "Dyskinesia", "Freezing"], "why": "Wearing off and on-off fluctuations, dyskinesia (involuntary writhing movements) and freezing (feeling stuck in place).", "src": "Parkinson Disease Therapeutics, slides 5 and 9", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Glutamate receptors", "w": ["NMDA", "AMPA", "Kainate", "mGluR"], "why": "Ionotropic (NMDA, AMPA, kainate) and metabotropic (mGluR) receptors for the primary excitatory neurotransmitter.", "src": "Neurotransmitters, slides 15–16", "from": "Block 1: Neuroanatomy, Neurophysiology & Neurotransmitters (Aug 24–31)"}, {"n": "Block NMDA receptors", "w": ["Ketamine", "Memantine", "Felbamate", "Magnesium"], "why": "One from almost every block: ketamine (analgesia), memantine (Alzheimer's), felbamate (antiseizure) and magnesium, which sits in the NMDA channel at rest. The NMDA tile itself is the planted one.", "src": "Pain Physiology & Pharmacology, slides 10 and 73; Dementia Pharmacotherapy, slide 13; Antiseizure Drugs, slide 3", "from": "Blocks 2–4: Pain Physiology, Epilepsy and Dementia"}]}];
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const EM=["🟨","🟩","🟦","🟪"];
+let store={};try{store=JSON.parse(localStorage.getItem("phr936ff")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem("phr936ff",JSON.stringify(store))}catch(e){}};
+let cur,tiles,sel,solved,mistakes,history,guesses;
+let db=null,uid=null,all=[],boardReady=false,pending=[];
+const COL="fourbyfour936_solves",CN=["Yellow","Green","Blue","Purple"];
+try{uid=localStorage.getItem("phr936uid")}catch(e){}
+if(!uid){uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9-]/g,"");try{localStorage.setItem("phr936uid",uid)}catch(e){}}
+let myName="";try{myName=localStorage.getItem("phr936name")||""}catch(e){}
+$("#nm").value=myName;
+function renderBoard(){
+ const ul=$("#solvers");ul.textContent="";
+ const myPend=pending.filter(x=>x.p===cur.id).length;
+ $("#postBtn").style.display=pending.length&&db?"":"none";
+ $("#postBtn").textContent=pending.length>1?`Post my ${pending.length} solves`:"Post my solve";
+ if(!db||!boardReady)return;
+ const rows=all.filter(d=>d.p===cur.id&&Number.isInteger(d.g));
+ const players=new Set(rows.map(d=>d.u)).size;
+ $("#boardMsg").textContent=pending.length&&!$("#nm").value.trim()?"Add your name above, then press Post to put your solves on the board.":(players?`${players} student${players>1?"s":""} on the board for ${cur.cls}. Group names stay hidden until you solve them.`:`No one has solved a group in ${cur.cls} yet. Be the first.`);
+ [0,1,2,3].forEach(gi=>{
+  const li=document.createElement("li");li.style.display="block";li.style.borderLeft=`8px solid var(--g${gi})`;
+  const h=document.createElement("div");h.style.fontWeight="800";h.style.textTransform="uppercase";h.style.fontSize="13px";
+  h.textContent=solved.includes(gi)?cur.g[gi].n:`${CN[gi]} group`;
+  const names=rows.filter(d=>d.g===gi).sort((x,y)=>(+x.t||0)-(+y.t||0)).map(d=>String(d.name||"Someone").slice(0,40)+(d.u===uid?" (you)":""));
+  const n=document.createElement("div");n.style.fontSize="15px";n.style.marginTop="2px";
+  n.textContent=names.length?names.map((x,i)=>`${i+1}. ${x}`).join("  ·  "):"Not solved yet";
+  if(!names.length)n.style.color="var(--mute)";
+  li.append(h,n);ul.append(li)})}
+async function flush(){
+ if(!pending.length||!db)return;
+ const name=$("#nm").value.trim().slice(0,40);
+ if(!name){renderBoard();return}
+ const q=pending.slice();
+ for(const x of q){try{await db.collection(COL).doc(`${uid}_${x.p}_${x.g}`).set({u:uid,name,p:x.p,g:x.g,m:x.m,t:x.t});pending=pending.filter(y=>y!==x)}catch(e){toast("Couldn't post right now. Try again.");break}}
+ renderBoard()}
+function recordGroup(gi){pending.push({p:cur.id,g:gi,m:mistakes,t:Date.now()});if($("#nm").value.trim())flush();else{renderBoard();toast("Add your name on the class board to post your solve")}}
+$("#postBtn").addEventListener("click",()=>{if(!$("#nm").value.trim()){$("#nm").focus();renderBoard();return}flush()});
+$("#nmSave").addEventListener("click",async()=>{const name=$("#nm").value.trim().slice(0,40);myName=name;try{localStorage.setItem("phr936name",name)}catch(e){}
+ if(!name){toast("Type a name first");return}
+ if(pending.length){await flush()}
+ const mine=all.filter(x=>x.u===uid&&Number.isInteger(x.g)&&x.name!==name);
+ if(db&&mine.length){try{for(const d of mine){await db.collection(COL).doc(`${uid}_${d.p}_${d.g}`).set({u:uid,name,p:d.p,g:d.g,m:d.m,t:d.t})}toast("Name updated")}catch(e){toast("Couldn't update your name")}}else toast("Name saved")});
+(()=>{
+ try{firebase.initializeApp({apiKey:"AIzaSyCkDuVJ35MIVMzOWgBvv4vzWPIDI-FUI1c",authDomain:"phr933.firebaseapp.com",projectId:"phr933",storageBucket:"phr933.firebasestorage.app",messagingSenderId:"315384569618",appId:"1:315384569618:web:ed5ef66d0e31756c46ddcb"},"fourByFour");db=firebase.app("fourByFour").firestore()}
+ catch(e){db=null;$("#boardMsg").textContent="The class board isn't available right now.";return}
+ const timer=setTimeout(()=>{if(!boardReady)$("#boardMsg").textContent="The class board can't be reached yet."},10000);
+ db.collection(COL).onSnapshot(snap=>{clearTimeout(timer);all=snap.docs.map(d=>d.data()||{});boardReady=true;renderBoard()},
+  err=>{clearTimeout(timer);$("#boardMsg").textContent="The class board isn't available right now."});
+})();
+const pick=$("#pick");
+pick.innerHTML=P.map(p=>`<option value="${p.id}">${p.cls}${store[p.id]?" ✓":""}</option>`).join("");
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function load(id){cur=P.find(p=>p.id===id);pick.value=id;
+ tiles=shuffle(cur.g.flatMap((g,gi)=>g.w.map(w=>({w,gi}))));sel=new Set;solved=[];mistakes=0;history=[];guesses=new Set;
+ $("#topic").innerHTML=`<b>${cur.cls}</b> · four groups from ${cur.block==="Mixed"?"across PHR 936":"this block"}`;$("#end").style.display="none";$("#board").style.display="";document.querySelector(".ctrls").style.display="";render();if(db)renderBoard()}
+const lw=w=>{const m=Math.max(...w.split(/[\s-]/).map(x=>x.length));return m>=12?" xlong":m>=10?" long":""};
+function render(){
+ $("#solved").innerHTML=solved.map(gi=>{const g=cur.g[gi];return `<div class="band c${gi}"><b>${esc(g.n)}</b><span>${g.w.map(esc).join(", ")}</span><span style="display:block;margin-top:4px;font-size:13px;font-weight:600;text-transform:none">${esc(g.from)}</span></div>`}).join("");
+ $("#board").innerHTML=tiles.filter(t=>!solved.includes(t.gi)).map(t=>`<button class="tile${lw(t.w)}" aria-pressed="${sel.has(t.w)}">${esc(t.w)}</button>`).join("");
+ $("#status").innerHTML=`Mistakes remaining: `+[0,1,2,3].map(i=>`<span class="dot${i<mistakes?" gone":""}" aria-hidden="true"></span>`).join("")+`<span class="note" style="margin:0">(${4-mistakes})</span>`;
+ $("#sub").disabled=sel.size!==4;$("#clear").disabled=!sel.size;fit()}
+function fit(){document.querySelectorAll(".tile").forEach(t=>{t.style.fontSize="";let f=parseFloat(getComputedStyle(t).fontSize),n=0;while((t.scrollWidth>t.clientWidth+1||t.scrollHeight>t.clientHeight+1)&&f>7.5&&n++<30){f-=.5;t.style.fontSize=f+"px"}if(t.scrollWidth>t.clientWidth+1)t.style.overflowWrap="anywhere"})}
+const ro=new ResizeObserver(()=>fit());ro.observe(document.querySelector(".wrap"));
+let tt;function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)}
+$("#board").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;const w=b.textContent;
+ if(sel.has(w))sel.delete(w);else if(sel.size<4)sel.add(w);render()});
+$("#shuf").addEventListener("click",()=>{shuffle(tiles);render()});
+$("#clear").addEventListener("click",()=>{sel.clear();render()});
+$("#sub").addEventListener("click",()=>{
+ const pickW=[...sel],key=pickW.slice().sort().join("|");
+ if(guesses.has(key)){toast("Already guessed!");return}guesses.add(key);
+ const gis=pickW.map(w=>tiles.find(t=>t.w===w).gi);history.push(gis);
+ const counts={};gis.forEach(g=>counts[g]=(counts[g]||0)+1);const best=Math.max(...Object.values(counts));
+ if(best===4){solved.push(gis[0]);sel.clear();render();recordGroup(gis[0]);if(solved.length===4)finish(true);return}
+ mistakes++;toast(best===3?"One away…":"Not a group");
+ const bd=$("#board");bd.classList.remove("shake");void bd.offsetWidth;bd.classList.add("shake");
+ render();if(mistakes>=4){setTimeout(()=>{[0,1,2,3].filter(g=>!solved.includes(g)).forEach(g=>solved.push(g));sel.clear();render();finish(false)},600)}});
+function finish(won){
+ $("#board").style.display="none";document.querySelector(".ctrls").style.display="none";
+ store[cur.id]={won,mistakes};save();
+ const o=pick.querySelector(`option[value="${cur.id}"]`);if(o&&!o.textContent.endsWith("✓"))o.textContent+=" ✓";
+ $("#endT").textContent=won?(mistakes===0?"Perfect! No mistakes.":`Solved with ${mistakes} mistake${mistakes>1?"s":""}.`):"Out of guesses. Here are the groups.";
+ $("#endG").innerHTML=history.map(r=>r.map(g=>EM[g]).join("")).join("<br>");
+ $("#endWhy").innerHTML=cur.g.map((g,gi)=>`<div class="why" style="border-color:var(--g${gi})"><b>${esc(g.n)}</b>: ${g.w.map(esc).join(", ")}<p class="src" style="margin-top:2px;color:var(--ink);font-weight:600">${esc(g.from)}</p><p>${esc(g.why)}</p><p class="src">${esc(g.src)}</p></div>`).join("");
+ const e=$("#end");e.style.display="block";e.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
+$("#again").addEventListener("click",()=>load(cur.id));
+$("#next").addEventListener("click",()=>{const i=P.indexOf(cur);load(P[(i+1)%P.length].id)});
+$("#copy").addEventListener("click",async()=>{const nmv=$("#nm").value.trim();const txt=`PHR 936 Four by Four${nmv?" · "+nmv:""}\n${cur.cls}: ${cur.title}\n`+history.map(r=>r.map(g=>EM[g]).join("")).join("\n");
+ try{await navigator.clipboard.writeText(txt);toast("Copied")}catch(e){toast("Copy not allowed here")}});
+pick.addEventListener("change",()=>load(pick.value));
+load(P[0].id);
+}
+</script>
+</body>
+</html>
