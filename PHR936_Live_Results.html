@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHR 936 Live Results</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a live scoreboard for the classroom projector — big, glanceable, no clutter
+   IDEA: the puzzle page's results wall; every puzzle's four colors filling with names as students solve
+   PICTURE: a card grid of puzzles, each with four color rows that fill live, beside a running feed
+   COLOUR and TYPE: same newsprint white and four group colours as the game; Libre Franklin heavy numbers
+   LAYOUT: header with live totals and controls, feed + leaderboard column on the left, puzzle wall on the right */
+:root{color-scheme:light dark;--bg:light-dark(#fffdf8,#121212);--ink:light-dark(#121212,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);
+--card:light-dark(#ffffff,#1b1b1b);--line:light-dark(#dcd8cc,#3a3a3a);--soft:light-dark(#f4f2ea,#222);
+--g0:#f4d35e;--g1:#9fcb72;--g2:#a6c4ef;--g3:#c39be0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1600px;margin:0 auto;padding:20px clamp(12px,2vw,28px) 40px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px 24px;border-bottom:2px solid var(--ink);padding-bottom:14px}
+h1{font-size:clamp(28px,3.4vw,44px);line-height:1.05;margin:0;font-weight:800}
+h1 small{display:block;font-size:15px;font-weight:600;color:var(--mute);margin-top:6px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px}
+.stats div{font-size:13px;color:var(--mute)}.stats b{display:block;font-size:clamp(26px,2.6vw,38px);line-height:1;color:var(--ink);font-weight:800}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+select,.btn{font:600 15px "Libre Franklin",sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn:focus-visible,select:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+#conn{font-size:14px;color:var(--mute)}#conn i{display:inline-block;width:10px;height:10px;border-radius:50%;background:#9a9a9a;margin-right:6px;vertical-align:-1px}
+#conn.on i{background:#3a9d4a}
+.main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.panel h2{font-size:18px;margin:0 0 8px;font-weight:800}
+#feed{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:52vh;overflow:auto}
+#feed li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;background:var(--soft);font-size:15px}
+#feed li i{width:10px;height:30px;border-radius:3px}
+#feed li .t{font-size:12px;color:var(--mute);white-space:nowrap}
+#feed li small{display:block;color:var(--mute);font-size:12px}
+#feed li.new{animation:flash 1.6s ease}
+#lead{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:15px}
+#lead li{display:flex;justify-content:space-between;gap:10px;padding:4px 2px;border-bottom:1px solid var(--line)}
+#lead li b{font-variant-numeric:tabular-nums}
+#wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.pz{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.pz h3{margin:0 0 8px;font-size:17px;font-weight:800;display:flex;justify-content:space-between;gap:8px}
+.pz h3 span{font-size:13px;font-weight:600;color:var(--mute)}
+.row{border-left:8px solid;border-radius:6px;background:var(--soft);padding:6px 8px;margin-top:6px}
+.row .top{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:800;text-transform:uppercase}
+.row .top b{font-size:18px;font-variant-numeric:tabular-nums}
+.row .cls{font-size:12px;color:var(--mute);font-weight:600;text-transform:none}
+.row .names{font-size:14px;margin-top:2px;overflow-wrap:anywhere}
+.row .names.none{color:var(--mute)}
+.empty{color:var(--mute);font-size:15px;padding:8px 0}
+.pz.one{grid-column:1/-1}.pz.one .row .names{font-size:20px}.pz.one .row .top{font-size:16px}
+@keyframes flash{from{background:var(--g0)}to{background:var(--soft)}}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){#feed li.new{animation:none}}
+.tabs{display:flex;gap:8px;margin:14px 0 0}
+.tabs .btn{min-height:48px;font-size:17px;padding:0 20px}
+.pw .names span{white-space:nowrap}
+.pw .clue{font-size:14px;color:var(--mute);margin:-4px 0 6px}
+.pw .bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:6px 0}.pw .bar i{display:block;height:100%;background:var(--g1)}
+.hint{font-size:12px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1 id="ttl">PHR 936 · Live results<small id="sub"></small></h1>
+<div class="stats" id="stats"></div>
+</header>
+<div class="tabs" role="group" aria-label="Game">
+<button class="btn" data-game="fbf" aria-pressed="true">Four by Four</button>
+<button class="btn" data-game="pw" aria-pressed="false">Pathways</button>
+<button class="btn" data-game="mc" aria-pressed="false">Mini</button>
+</div>
+<div class="ctrl">
+<label>Show <select id="pf" aria-label="Which puzzles to show"></select></label>
+<button class="btn" id="reveal" aria-pressed="false">Show answers</button>
+<button class="btn" id="cls" aria-pressed="false">Show classes</button>
+<span id="conn"><i></i>Connecting…</span>
+</div>
+<div class="main">
+<div style="display:grid;gap:16px">
+<section class="panel"><h2>Latest solves</h2><ul id="feed"></ul></section>
+<section class="panel"><h2 id="leadH">Most groups solved</h2><ol id="lead" style="padding-left:0"></ol></section>
+</div>
+<section id="wall" aria-live="polite"></section>
+</div>
+<p id="note" style="font-size:13px;color:var(--mute);margin-top:18px"></p>
+</div>
+<script>
+{
+const PF=[{"id": "n1", "cls": "Block 1 · Sleep", "g": [{"n": "GABA-A modulators used for insomnia", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Wake-promoting agents for narcolepsy", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Restless legs syndrome treatments", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Act on orexin receptors", "from": "Block 1: Sleep (Sep 2, 9)"}]}, {"id": "n2", "cls": "Block 2 · Pain and headache", "g": [{"n": "Triptans", "from": "Block 2: Headache (Oct 12)"}, {"n": "NSAIDs", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}, {"n": "First-line systemic options for neuropathic pain", "from": "Block 2: Neuropathic Pain Management (Oct 5, 7)"}, {"n": "Target CGRP for migraine prevention", "from": "Block 2: Headache (Oct 12)"}]}, {"id": "n3", "cls": "Block 3 · Epilepsy and Parkinson's", "g": [{"n": "Antiseizure drugs that block sodium channels", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Dopamine agonists", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Slow levodopa breakdown (MAO-B and COMT inhibitors)", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Antiseizure drugs with other targets", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}]}, {"id": "n4", "cls": "Block 4 · Dementia and MS", "g": [{"n": "S1P receptor modulators for MS", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "MS relapse and symptom management (not DMTs)", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Symptomatic Alzheimer's therapy", "from": "Block 4: Dementia (Nov 30, Dec 2)"}, {"n": "Monoclonal antibodies (Alzheimer's and MS)", "from": "Block 4: Multiple Sclerosis (Dec 7) and Dementia (Nov 30, Dec 2)"}]}, {"id": "n5", "cls": "Mixed 1", "g": [{"n": "Symptoms of narcolepsy", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Phenanthrene opioids", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}, {"n": "Non-dopaminergic Parkinson's drugs", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Brain structures, translated", "from": "Block 1: Neuroanatomy, Neurophysiology & Neurotransmitters (Aug 24–31)"}]}, {"id": "n6", "cls": "Mixed 2", "g": [{"n": "Treatments for obstructive sleep apnea", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Cardinal motor features of Parkinson's", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Other MS DMTs (not highly effective, not S1P)", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Phenylpiperidine opioids", "from": "Block 2: Pain Physiology & Analgesic Pharmacology (Sep 23, 28)"}]}, {"id": "n7", "cls": "Mixed 3", "g": [{"n": "Cluster headache treatments", "from": "Block 2: Headache (Oct 12)"}, {"n": "Phenytoin adverse effects", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Wake-promoting neurotransmitters", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "May worsen cognition in dementia", "from": "Block 4: Dementia (Nov 30, Dec 2)"}]}, {"id": "n8", "cls": "Mixed 4", "g": [{"n": "Sleep EEG features", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Enzyme inducers that lower other drugs' levels", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}, {"n": "Autonomic signs of cluster headache", "from": "Block 2: Headache (Oct 12)"}, {"n": "Hallmark pathology of dementias", "from": "Block 4: Dementia (Nov 30, Dec 2)"}]}, {"id": "n9", "cls": "Mixed 5", "g": [{"n": "FDA-approved for migraine prevention (not CGRP)", "from": "Block 2: Headache (Oct 12)"}, {"n": "Highly effective MS DMTs", "from": "Block 4: Multiple Sclerosis (Dec 7)"}, {"n": "Can trigger restless legs", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Antiseizure drugs with rash / SJS warnings", "from": "Block 3: Epilepsy (Oct 21 – Nov 2)"}]}, {"id": "n10", "cls": "Mixed 6", "g": [{"n": "Parasomnias", "from": "Block 1: Sleep (Sep 2, 9)"}, {"n": "Parkinson's motor fluctuations and complications", "from": "Block 3: Parkinson Disease (Nov 4, 9)"}, {"n": "Glutamate receptors", "from": "Block 1: Neuroanatomy, Neurophysiology & Neurotransmitters (Aug 24–31)"}, {"n": "Block NMDA receptors", "from": "Blocks 2–4: Pain Physiology, Epilepsy and Dementia"}]}];
+const PM=[{"id": "c1", "cls": "Mini 1"}, {"id": "c2", "cls": "Mini 2"}, {"id": "c3", "cls": "Mini 3"}, {"id": "c4", "cls": "Mini 4"}, {"id": "c5", "cls": "Mini 5"}, {"id": "c6", "cls": "Mini 6"}];
+const PW=[{"id": "s1", "cls": "Puzzle 1", "clue": "Controlled, but less so", "theme": "Schedule IV drugs from both courses", "n": 4}, {"id": "s2", "cls": "Puzzle 2", "clue": "Accepted use, high potential for abuse", "theme": "Schedule II stimulants and opioids", "n": 5}, {"id": "s3", "cls": "Puzzle 3", "clue": "Full, partial, and against", "theme": "Medications for opioid use disorder", "n": 4}, {"id": "s4", "cls": "Puzzle 4", "clue": "From the plant, by prescription", "theme": "FDA-approved cannabinoid products", "n": 5}, {"id": "s5", "cls": "Puzzle 5", "clue": "Handle with care after 65", "theme": "Beers list drugs that can cloud cognition", "n": 4}, {"id": "s6", "cls": "Puzzle 6", "clue": "Not for two", "theme": "Teratogens from both courses", "n": 3}];
+const $=s=>document.querySelector(s);
+const CN=["Yellow","Green","Blue","Purple"];
+const data={fbf:[],pw:[],mc:[]},conn={fbf:"Connecting…",pw:"Connecting…",mc:"Connecting…"},live={fbf:false,pw:false,mc:false};
+let game="fbf",reveal=false,showCls=false,filt="all";const seen={fbf:new Set(),pw:new Set(),mc:new Set()},first={fbf:true,pw:true,mc:true};
+const clean=s=>String(s||"Someone").slice(0,40);
+const ago=t=>{const s=Math.max(0,Math.round((Date.now()-t)/1000));return s<60?s+"s ago":s<3600?Math.round(s/60)+"m ago":Math.round(s/3600)+"h ago"};
+const hn=h=>h===0?"no hints":h===1?"1 hint":h+" hints";
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function setGame(g){game=g;filt="all";document.querySelectorAll(".tabs .btn").forEach(b=>b.setAttribute("aria-pressed",b.dataset.game===g));
+ const P=g==="fbf"?PF:g==="pw"?PW:PM;$("#pf").innerHTML=`<option value="all">All puzzles</option>`+P.map(p=>`<option value="${p.id}">${p.cls}</option>`).join("");
+ $("#cls").hidden=g!=="fbf";$("#reveal").hidden=g==="mc";$("#reveal").textContent=reveal?(g==="fbf"?"Hide group names":"Hide themes"):(g==="fbf"?"Show group names":"Show themes");
+ $("#sub").textContent=g==="fbf"?"Four by Four class board, updating as students solve each group":g==="pw"?"Pathways class board (shared with PHR 933), updating as students finish each puzzle":"Mini crossword class board (shared with PHR 933), updating as students solve each puzzle";
+ $("#leadH").textContent=g==="fbf"?"Most groups solved":g==="pw"?"Most puzzles finished":"Most minis solved";
+ $("#note").textContent=g==="mc"?"Mini posts once per solved puzzle with the solve time and the number of checks and reveals (assists). Clean solves rank first, then fastest. Revealed puzzles are not posted.":g==="fbf"?"Group names stay hidden until you press Show group names, so the screen doesn't give answers away. Show classes adds which lecture each group came from.":"Themes stay hidden until you press Show themes; the clue students see is always shown. Pathways posts once per finished puzzle, with the number of hints used. Ties on the leaderboard go to fewer hints.";
+ render()}
+function stats(arr){$("#stats").innerHTML="";arr.forEach(([n,l])=>{const d=el("div");d.append(el("b",null,n),document.createTextNode(l));$("#stats").append(d)})}
+function feedList(items){const feed=$("#feed");feed.textContent="";
+ if(!items.length){const li=el("li","empty","Waiting for the first solve…");li.style.cssText="display:block;background:none";feed.append(li)}
+ items.forEach(it=>{const li=el("li");if(!first[game]&&!seen[game].has(it.key))li.classList.add("new");
+  const c=el("i");c.style.background=it.color;const mid=el("div");mid.append(el("span",null,it.name),el("small",null,it.sub));
+  li.append(c,mid,el("span","t",ago(it.t)));feed.append(li)})}
+function leadList(top,fmt){const lead=$("#lead");lead.textContent="";
+ if(!top.length)lead.append(el("li","empty","No solves yet"));
+ top.forEach((r,i)=>{const li=el("li");li.append(el("span",null,`${i+1}. ${r.name}`),el("b",null,fmt(r)));lead.append(li)})}
+function renderFbf(){
+ const P=PF,rows=data.fbf.filter(d=>Number.isInteger(d.g)&&d.g>=0&&d.g<4&&P.some(p=>p.id===d.p));
+ const full=new Set();P.forEach(p=>{const by={};rows.filter(d=>d.p===p.id).forEach(d=>{(by[d.u]=by[d.u]||new Set).add(d.g)});Object.entries(by).forEach(([u,s])=>{if(s.size===4)full.add(u+p.id)})});
+ stats([[new Set(rows.map(d=>d.u)).size,"students"],[rows.length,"groups solved"],[full.size,"puzzles completed"]]);
+ feedList(rows.slice().sort((a,b)=>(+b.t||0)-(+a.t||0)).slice(0,40).map(d=>{const p=P.find(x=>x.id===d.p);
+  return{key:d.u+d.p+d.g,color:`var(--g${d.g})`,name:clean(d.name),sub:`${p.cls} · ${reveal?p.g[d.g].n:CN[d.g]+" group"}`,t:+d.t||0}}));
+ rows.forEach(d=>seen.fbf.add(d.u+d.p+d.g));
+ const byU={};rows.forEach(d=>{const r=byU[d.u]=byU[d.u]||{name:clean(d.name),n:0,last:0};r.n++;if((+d.t||0)>r.last){r.last=+d.t||0;r.name=clean(d.name)}});
+ leadList(Object.values(byU).sort((a,b)=>b.n-a.n||a.last-b.last).slice(0,10),r=>r.n);
+ const wall=$("#wall");wall.textContent="";
+ (filt==="all"?P:P.filter(p=>p.id===filt)).forEach(p=>{
+  const card=el("article","pz"+(filt!=="all"?" one":""));const pr=rows.filter(d=>d.p===p.id);
+  const h=el("h3",null,p.cls);h.append(el("span",null,`${new Set(pr.map(d=>d.u)).size} playing`));card.append(h);
+  [0,1,2,3].forEach(gi=>{const r=el("div","row");r.style.borderColor=`var(--g${gi})`;
+   const names=pr.filter(d=>d.g===gi).sort((a,b)=>(+a.t||0)-(+b.t||0)).map(d=>clean(d.name));
+   const top=el("div","top");top.append(el("span",null,reveal?p.g[gi].n:CN[gi]+" group"),el("b",null,names.length));r.append(top);
+   if(showCls)r.append(el("div","cls",p.g[gi].from));
+   r.append(el("div","names"+(names.length?"":" none"),names.length?names.join(" · "):"No solves yet"));card.append(r)});
+  wall.append(card)})}
+function renderPw(){
+ const P=PW,rows=data.pw.filter(d=>P.some(p=>p.id===d.p)).map(d=>({...d,h:Number.isInteger(d.h)?d.h:0}));
+ const users=new Set(rows.map(d=>d.u));
+ stats([[users.size,"students"],[rows.length,"puzzles finished"],[rows.filter(d=>d.h===0).length,"finished with no hints"]]);
+ feedList(rows.slice().sort((a,b)=>(+b.t||0)-(+a.t||0)).slice(0,40).map(d=>{const p=P.find(x=>x.id===d.p);
+  return{key:d.u+d.p,color:d.h===0?"var(--g0)":"var(--g2)",name:clean(d.name),sub:`${p.cls}${reveal?" · "+p.theme:""} · ${hn(d.h)}`,t:+d.t||0}}));
+ rows.forEach(d=>seen.pw.add(d.u+d.p));
+ const byU={};rows.forEach(d=>{const r=byU[d.u]=byU[d.u]||{name:clean(d.name),n:0,h:0,last:0};r.n++;r.h+=d.h;if((+d.t||0)>r.last){r.last=+d.t||0;r.name=clean(d.name)}});
+ leadList(Object.values(byU).sort((a,b)=>b.n-a.n||a.h-b.h||a.last-b.last).slice(0,10),r=>`${r.n}`+(r.h?` (${hn(r.h)})`:" (no hints)"));
+ const wall=$("#wall");wall.textContent="";const maxU=Math.max(1,users.size);
+ (filt==="all"?P:P.filter(p=>p.id===filt)).forEach(p=>{
+  const card=el("article","pz pw"+(filt!=="all"?" one":""));const pr=rows.filter(d=>d.p===p.id).sort((a,b)=>(+a.t||0)-(+b.t||0));
+  const h=el("h3",null,p.cls);h.append(el("span",null,`${pr.length} finished`));card.append(h);
+  card.append(el("div","clue",`Clue: “${p.clue}”`));
+  const bar=el("div","bar");const bi=el("i");bi.style.width=Math.round(100*pr.length/maxU)+"%";bar.append(bi);card.append(bar);
+  const r=el("div","row");r.style.borderColor="var(--g1)";const top=el("div","top");
+  top.append(el("span",null,reveal?p.theme:`${p.n} theme words + spangram`),el("b",null,pr.length));r.append(top);
+  const avg=pr.length?(pr.reduce((s,d)=>s+d.h,0)/pr.length).toFixed(1):null;
+  if(avg!==null)r.append(el("div","cls",`${pr.filter(d=>d.h===0).length} with no hints · ${avg} hints on average`));
+  const nm=el("div","names"+(pr.length?"":" none"));
+  if(!pr.length)nm.textContent="No one has finished yet";
+  else pr.forEach((d,i)=>{const s=el("span",null,clean(d.name));if(d.h)s.append(el("span","hint",` (${d.h})`));nm.append(s);if(i<pr.length-1)nm.append(document.createTextNode(" · "))});
+  r.append(nm);card.append(r);wall.append(card)})}
+
+const tfmt=x=>{x=Math.max(0,Math.round(x));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};
+function renderMc(){
+ const P=PM,rows=data.mc.filter(d=>P.some(p=>p.id===d.p)&&Number.isInteger(d.s)).map(d=>({...d,c:Number.isInteger(d.c)?d.c:0}));
+ const clean=rows.filter(d=>!d.c);const best=clean.length?Math.min(...clean.map(d=>d.s)):null;
+ stats([[new Set(rows.map(d=>d.u)).size,"students"],[rows.length,"minis solved"],[best==null?"–":tfmt(best),"fastest clean solve"]]);
+ feedList(rows.slice().sort((a,b)=>(+b.t||0)-(+a.t||0)).slice(0,40).map(d=>{const p=P.find(x=>x.id===d.p);
+  return{key:d.u+d.p,color:d.c?"var(--g2)":"var(--g0)",name:clean_(d.name),sub:`${p.cls} · ${tfmt(d.s)}${d.c?` · ${d.c} assist${d.c>1?"s":""}`:" · clean"}`,t:+d.t||0}}));
+ rows.forEach(d=>seen.mc.add(d.u+d.p));
+ const byU={};rows.forEach(d=>{const r=byU[d.u]=byU[d.u]||{name:clean_(d.name),n:0,s:0,last:0};r.n++;r.s+=d.s;if((+d.t||0)>r.last){r.last=+d.t||0;r.name=clean_(d.name)}});
+ leadList(Object.values(byU).sort((a,b)=>b.n-a.n||a.s-b.s).slice(0,10),r=>`${r.n} (${tfmt(r.s)} total)`);
+ const wall=$("#wall");wall.textContent="";
+ (filt==="all"?P:P.filter(p=>p.id===filt)).forEach(p=>{
+  const card=el("article","pz pw"+(filt!=="all"?" one":""));const pr=rows.filter(d=>d.p===p.id).sort((a,b)=>((a.c?1:0)-(b.c?1:0))||a.s-b.s);
+  const h=el("h3",null,p.cls);h.append(el("span",null,`${pr.length} solved`));card.append(h);
+  const r=el("div","row");r.style.borderColor="var(--g1)";const top=el("div","top");
+  const pc=pr.filter(d=>!d.c);top.append(el("span",null,pc.length?`Fastest clean: ${tfmt(pc[0].s)}`:"Leaderboard"),el("b",null,pr.length));r.append(top);
+  if(pr.length){const avg=pr.reduce((s,d)=>s+d.s,0)/pr.length;r.append(el("div","cls",`${pc.length} clean · average ${tfmt(avg)}`))}
+  const nm=el("div","names"+(pr.length?"":" none"));
+  if(!pr.length)nm.textContent="No one has solved it yet";
+  else pr.forEach((d,i)=>{const s=el("span",null,`${i+1}. ${clean_(d.name)} `);s.append(el("span","hint",tfmt(d.s)+(d.c?` +${d.c}`:"")));nm.append(s);if(i<pr.length-1)nm.append(document.createTextNode(" · "))});
+  r.append(nm);card.append(r);wall.append(card)})}
+const clean_=s=>String(s||"Someone").slice(0,40);
+function render(){const c=$("#conn");c.className=live[game]?"on":"";c.lastChild.textContent=conn[game];
+ game==="fbf"?renderFbf():game==="pw"?renderPw():renderMc();if(live[game])first[game]=false}
+document.querySelectorAll(".tabs .btn").forEach(b=>b.addEventListener("click",()=>setGame(b.dataset.game)));
+$("#pf").addEventListener("change",e=>{filt=e.target.value;render()});
+$("#reveal").addEventListener("click",e=>{reveal=!reveal;e.target.setAttribute("aria-pressed",reveal);setGame(game)});
+$("#cls").addEventListener("click",e=>{showCls=!showCls;e.target.setAttribute("aria-pressed",showCls);render()});
+setInterval(render,15000);
+try{firebase.initializeApp({apiKey:"AIzaSyCkDuVJ35MIVMzOWgBvv4vzWPIDI-FUI1c",authDomain:"phr933.firebaseapp.com",projectId:"phr933",storageBucket:"phr933.firebasestorage.app",messagingSenderId:"315384569618",appId:"1:315384569618:web:ed5ef66d0e31756c46ddcb"},"phr936Live");
+ const db=firebase.app("phr936Live").firestore();
+ [["fbf","fourbyfour936_solves"],["pw","pathways_solves"],["mc","minicross_solves"]].forEach(([g,col])=>{
+  const timer=setTimeout(()=>{if(!live[g]){conn[g]="Can't reach the class board yet";if(game===g)render()}},10000);
+  db.collection(col).onSnapshot(snap=>{clearTimeout(timer);live[g]=true;conn[g]="Live";data[g]=snap.docs.map(d=>d.data()||{});if(game===g)render()},
+   err=>{clearTimeout(timer);live[g]=false;conn[g]="The class board isn't available";if(game===g)render()})});
+}catch(e){conn.fbf=conn.pw=conn.mc="The class board isn't available"}
+{const q=new URLSearchParams(location.search).get("game");setGame(q==="pathways"?"pw":q==="mini"?"mc":"fbf")}
+}
+</script>
+</body>
+</html>
