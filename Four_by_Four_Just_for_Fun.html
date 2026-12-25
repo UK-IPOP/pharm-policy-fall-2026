@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merry Christmas!</title>
-<meta name="claude:search" content="A word-grouping puzzle game with one board of sixteen tiles. The player finds four hidden groups of four, with four mistakes allowed, then sees why each group fits. Christmas colors: cream tiles on pine green under a string of lights, with cream, gold, green and red answer bands. Similar to a connections-style daily word game.">
+<meta name="claude:search" content="A word-grouping puzzle game with two boards of sixteen tiles. The player finds four hidden groups of four, with four mistakes allowed, then sees why each group fits. Christmas colors: cream tiles on pine green under a string of lights, with cream, gold, green and red answer bands. Similar to a connections-style daily word game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,12 @@ h1{font-size:clamp(34px,8vw,48px);line-height:1.05;margin:0;font-weight:700}
 <div id="lights" aria-hidden="true"></div>
 <h1>Merry Christmas!</h1>
 <p class="sub">Find four groups of four.</p>
+<style>
+#pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+#pick button{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid var(--ink);background:transparent;color:var(--ink)}
+#pick button[aria-current=true]{background:var(--ink);color:var(--tink)}
+</style>
+<nav id="pick" aria-label="Choose a puzzle"></nav>
 <style>
 #solved,#board{display:grid;gap:8px}#solved:not(:empty){margin-bottom:8px}
 #board{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -70,6 +76,7 @@ h1{font-size:clamp(34px,8vw,48px);line-height:1.05;margin:0;font-weight:700}
 <div class="ctrls" style="margin-top:18px">
 <button class="btn" id="copy">Copy my result</button>
 <button class="btn" id="again">Play again</button>
+<button class="btn go" id="next">Next puzzle</button>
 </div>
 </section>
 </div>
@@ -82,7 +89,12 @@ const P=[
  {n:"Twins",w:["Digital","Identical","Minnesota","Mirror"],why:"Digital twins, identical twins, the Minnesota Twins and mirror twins."},
  {n:"Gas stations",w:["NYC Marathon","Sea Shell","High BP","Daytona Speedway"],why:"Each ends in a gas station brand: Marathon, Shell, BP and Speedway."},
  {n:"___ Hunter",w:["Bounty","Treasure","Spy","Head"],why:"Bounty hunter, treasure hunter, headhunter and Spy Hunter, the 1980s arcade game."},
- {n:"Hidden ways to arrange things",w:["Frank","Malign","Border","Resort"],why:"fRANK, mALIGN, bORDER and reSORT."}]}
+ {n:"Hidden ways to arrange things",w:["Frank","Malign","Border","Resort"],why:"fRANK, mALIGN, bORDER and reSORT."}]},
+{id:"f7",g:[
+ {n:"Coffee types",w:["Frappe","Cappuccino","Americano","Macchiato"],why:"Four orders from the coffee shop."},
+ {n:"In the gym",w:["Plate","Bar","Bench","Press"],why:"Weight plates, a barbell bar, a bench and a press. People flex there too, but Flex was needed elsewhere."},
+ {n:"Bending motions",w:["Plié","Fold","Flex","Tilt"],why:"A plié is a ballet knee bend. The others are to fold, to flex and to tilt."},
+ {n:"Grand ___",w:["Jeté","Finale","Prize","Budapest Hotel"],why:"A grand jeté (a big ballet leap), the grand finale, the grand prize and The Grand Budapest Hotel, the 2014 film."}]}
 ];
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const KEY="fourbyfour-fun";
@@ -94,6 +106,7 @@ const load=i=>{s={i,tiles:shuffle(P[i].g.flatMap(g=>g.w)),sel:[],solved:[],miss:
 const groupOf=w=>cur().g.findIndex(g=>g.w.includes(w));
 function fit(){document.querySelectorAll(".tile").forEach(t=>{t.style.fontSize="";let f=parseFloat(getComputedStyle(t).fontSize);while((t.scrollWidth>t.clientWidth||t.scrollHeight>t.clientHeight)&&f>8){f-=.5;t.style.fontSize=f+"px"}})}
 function render(){
+ $("#pick").innerHTML=P.map((p,i)=>`<button data-i="${i}" aria-current="${i===s.i}">Puzzle ${i+1}${done[p.id]?" ✓":""}</button>`).join("");
  $("#solved").innerHTML=s.solved.map(k=>{const g=cur().g[k];return `<div class="band c${k}"><b>${esc(g.n)}</b>${g.w.map(esc).join(", ")}</div>`}).join("");
  $("#board").innerHTML=s.tiles.filter(w=>!s.solved.includes(groupOf(w))).map(w=>`<button class="tile" data-w="${esc(w)}" aria-pressed="${s.sel.includes(w)}">${esc(w)}</button>`).join("");
  $("#status").innerHTML="Mistakes left: "+(4-s.miss)+[0,1,2,3].map(i=>`<span class="dot${i<4-s.miss?"":" gone"}"></span>`).join("");
@@ -125,7 +138,9 @@ $("#sub").addEventListener("click",()=>{
  const b=$("#board");b.classList.remove("shake");void b.offsetWidth;b.classList.add("shake");
  if(s.miss>=4){busy=true;setTimeout(()=>finish(false),900)}});
 $("#again").addEventListener("click",()=>load(s.i));
-$("#copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(`Merry Christmas! Four by Four\n${s.won?"Solved":"Not solved"}, ${s.miss} mistake${s.miss===1?"":"s"}\n`+s.hist.map(r=>(r.every(k=>k===r[0])?"🎄":"❄️").repeat(4)).join("\n"));toast("Copied")}catch(e){toast("Copying isn’t allowed here")}});
+$("#next").addEventListener("click",()=>{load((s.i+1)%P.length);scrollTo(0,0)});
+$("#pick").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!busy)load(+b.dataset.i)});
+$("#copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(`Merry Christmas! Four by Four, puzzle ${s.i+1}\n${s.won?"Solved":"Not solved"}, ${s.miss} mistake${s.miss===1?"":"s"}\n`+s.hist.map(r=>(r.every(k=>k===r[0])?"🎄":"❄️").repeat(4)).join("\n"));toast("Copied")}catch(e){toast("Copying isn’t allowed here")}});
 const lights=()=>{const W=$("#lights").clientWidth,n=Math.max(8,Math.round(W/44)),y=t=>8+14*Math.abs(Math.sin(t*Math.PI*3)),C=["#e23b46","#f3c64b","#8fd08a","#fffaf0"];
  let d="";for(let i=0;i<=60;i++)d+=(i?"L":"M")+(W*i/60).toFixed(1)+" "+y(i/60).toFixed(1);
  $("#lights").innerHTML=`<svg><path d="${d}" fill="none" stroke="#fffaf0" stroke-width="2" opacity=".6"/>`+Array.from({length:n},(_,i)=>{const t=(i+.5)/n,x=W*t;return `<rect x="${x-3}" y="${y(t)-1}" width="6" height="5" fill="#d9c9a0"/><ellipse cx="${x}" cy="${y(t)+11}" rx="5.5" ry="8" fill="${C[i%4]}"/>`}).join("")+"</svg>"};
