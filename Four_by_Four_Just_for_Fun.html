@@ -3,43 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Merry Christmas!</title>
-<meta name="claude:search" content="A word-grouping puzzle game with two boards of sixteen tiles. The player finds four hidden groups of four, with four mistakes allowed, then sees why each group fits. Christmas colors: cream tiles on pine green under a string of lights, with cream, gold, green and red answer bands. Similar to a connections-style daily word game.">
+<title>Four by Four: Just for Fun</title>
+<meta name="claude:search" content="A word-grouping puzzle game with three boards of sixteen tiles. The player finds four hidden groups of four, with four mistakes allowed, then sees why each group fits. Plain black and white, with answer bands in shades of gray. Similar to a connections-style daily word game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#0e5136,#06281b);--ink:#fffaf0;--tile:#fffaf0;--tink:#12402c;--on:#c8202f;--card:var(--bg);--cink:var(--ink)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#000);--ink:light-dark(#000,#fff);--tile:light-dark(#ececec,#2b2b2b);--tink:var(--ink);--on:var(--ink);--card:var(--bg);--cink:var(--ink)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:640px;margin:0 auto;padding:24px 16px 48px}
 button{font:600 16px Fredoka,system-ui,sans-serif;cursor:pointer}
-button:focus-visible{outline:3px solid #f3c64b;outline-offset:2px}
-.c0{background:#fffaf0;color:#12301f}.c1{background:#f3c64b;color:#12301f}.c2{background:#8fd08a;color:#12301f}.c3{background:#c8202f;color:#fff}
+button:focus-visible{outline:3px solid #808080;outline-offset:2px}
+.c0,.c1,.c2,.c3{border:2px solid var(--ink)}.c0{background:#fff;color:#000}.c1{background:#cfcfcf;color:#000}.c2{background:#5c5c5c;color:#fff}.c3{background:#000;color:#fff}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <style>
-#lights{height:44px;margin:-8px 0 8px}#lights svg{display:block;width:100%;height:100%;overflow:visible}
 h1{font-size:clamp(34px,8vw,48px);line-height:1.05;margin:0;font-weight:700}
 .sub{margin:4px 0 16px;font-size:18px}
 </style>
-<div id="lights" aria-hidden="true"></div>
-<h1>Merry Christmas!</h1>
-<p class="sub">Find four groups of four.</p>
+<h1>Four by Four</h1>
+<p class="sub">Just for fun. Find four groups of four.</p>
 <style>
 #pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 #pick button{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid var(--ink);background:transparent;color:var(--ink)}
-#pick button[aria-current=true]{background:var(--ink);color:var(--tink)}
+#pick button[aria-current=true]{background:var(--ink);color:var(--bg)}
 </style>
 <nav id="pick" aria-label="Choose a puzzle"></nav>
 <style>
 #solved,#board{display:grid;gap:8px}#solved:not(:empty){margin-bottom:8px}
 #board{grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{aspect-ratio:1.25/1;border:0;border-radius:14px;background:var(--tile);color:var(--tink);font-weight:600;font-size:clamp(12px,3.1vw,17px);line-height:1.1;text-transform:uppercase;padding:5px;transition:transform .12s}
-.tile[aria-pressed=true]{background:var(--on);color:#fff}
+.tile[aria-pressed=true]{background:var(--on);color:var(--bg)}
 .band{border-radius:14px;padding:12px 10px;text-align:center;animation:pop .35s ease}
 .band b{display:block;font-size:18px;font-weight:700}
 .status{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px 0 12px}
@@ -83,7 +81,8 @@ h1{font-size:clamp(34px,8vw,48px);line-height:1.05;margin:0;font-weight:700}
 <div id="toast" role="status"></div>
 <script>
 {
-// Each puzzle: four groups, easiest (cream) to trickiest (red). n = name, w = tiles, why = explanation.
+// Add new puzzles at the end of this list; the page shows the newest first.
+// Each puzzle: four groups, easiest (white) to trickiest (black). n = name, w = tiles, why = explanation.
 const P=[
 {id:"f1",g:[
  {n:"Twins",w:["Digital","Identical","Minnesota","Mirror"],why:"Digital twins, identical twins, the Minnesota Twins and mirror twins."},
@@ -94,7 +93,12 @@ const P=[
  {n:"Coffee types",w:["Frappe","Cappuccino","Americano","Macchiato"],why:"Four orders from the coffee shop."},
  {n:"In the gym",w:["Plate","Bar","Bench","Press"],why:"Weight plates, a barbell bar, a bench and a press. People flex there too, but Flex was needed elsewhere."},
  {n:"Bending motions",w:["Plié","Fold","Flex","Tilt"],why:"A plié is a ballet knee bend. The others are to fold, to flex and to tilt."},
- {n:"Grand ___",w:["Jeté","Finale","Prize","Budapest Hotel"],why:"A grand jeté (a big ballet leap), the grand finale, the grand prize and The Grand Budapest Hotel, the 2014 film."}]}
+ {n:"Grand ___",w:["Jeté","Finale","Prize","Budapest Hotel"],why:"A grand jeté (a big ballet leap), the grand finale, the grand prize and The Grand Budapest Hotel, the 2014 film."}]},
+{id:"f8",g:[
+ {n:"Steps in washing clothes",w:["Load","Wash","Dry","Fold"],why:"Load the washer, wash, dry, then fold."},
+ {n:"Penalize",w:["Cite","Ticket","Dock","Fine"],why:"Cite, ticket or fine someone, or dock their pay."},
+ {n:"Door___",w:["Dash","Bell","Way","Prize"],why:"DoorDash, doorbell, doorway and door prize."},
+ {n:"Fire ___",w:["Place","Sale","Storm","Starter"],why:"Fireplace, fire sale, firestorm and fire starter."}]}
 ];
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const KEY="fourbyfour-fun";
@@ -106,7 +110,7 @@ const load=i=>{s={i,tiles:shuffle(P[i].g.flatMap(g=>g.w)),sel:[],solved:[],miss:
 const groupOf=w=>cur().g.findIndex(g=>g.w.includes(w));
 function fit(){document.querySelectorAll(".tile").forEach(t=>{t.style.fontSize="";let f=parseFloat(getComputedStyle(t).fontSize);while((t.scrollWidth>t.clientWidth||t.scrollHeight>t.clientHeight)&&f>8){f-=.5;t.style.fontSize=f+"px"}})}
 function render(){
- $("#pick").innerHTML=P.map((p,i)=>`<button data-i="${i}" aria-current="${i===s.i}">Puzzle ${i+1}${done[p.id]?" ✓":""}</button>`).join("");
+ $("#pick").innerHTML=P.map((p,i)=>`<button data-i="${i}" aria-current="${i===s.i}">Puzzle ${i+1}${done[p.id]?" ✓":""}</button>`).reverse().join("");
  $("#solved").innerHTML=s.solved.map(k=>{const g=cur().g[k];return `<div class="band c${k}"><b>${esc(g.n)}</b>${g.w.map(esc).join(", ")}</div>`}).join("");
  $("#board").innerHTML=s.tiles.filter(w=>!s.solved.includes(groupOf(w))).map(w=>`<button class="tile" data-w="${esc(w)}" aria-pressed="${s.sel.includes(w)}">${esc(w)}</button>`).join("");
  $("#status").innerHTML="Mistakes left: "+(4-s.miss)+[0,1,2,3].map(i=>`<span class="dot${i<4-s.miss?"":" gone"}"></span>`).join("");
@@ -138,14 +142,11 @@ $("#sub").addEventListener("click",()=>{
  const b=$("#board");b.classList.remove("shake");void b.offsetWidth;b.classList.add("shake");
  if(s.miss>=4){busy=true;setTimeout(()=>finish(false),900)}});
 $("#again").addEventListener("click",()=>load(s.i));
-$("#next").addEventListener("click",()=>{load((s.i+1)%P.length);scrollTo(0,0)});
+$("#next").addEventListener("click",()=>{load((s.i+P.length-1)%P.length);scrollTo(0,0)});
 $("#pick").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!busy)load(+b.dataset.i)});
-$("#copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(`Merry Christmas! Four by Four, puzzle ${s.i+1}\n${s.won?"Solved":"Not solved"}, ${s.miss} mistake${s.miss===1?"":"s"}\n`+s.hist.map(r=>(r.every(k=>k===r[0])?"🎄":"❄️").repeat(4)).join("\n"));toast("Copied")}catch(e){toast("Copying isn’t allowed here")}});
-const lights=()=>{const W=$("#lights").clientWidth,n=Math.max(8,Math.round(W/44)),y=t=>8+14*Math.abs(Math.sin(t*Math.PI*3)),C=["#e23b46","#f3c64b","#8fd08a","#fffaf0"];
- let d="";for(let i=0;i<=60;i++)d+=(i?"L":"M")+(W*i/60).toFixed(1)+" "+y(i/60).toFixed(1);
- $("#lights").innerHTML=`<svg><path d="${d}" fill="none" stroke="#fffaf0" stroke-width="2" opacity=".6"/>`+Array.from({length:n},(_,i)=>{const t=(i+.5)/n,x=W*t;return `<rect x="${x-3}" y="${y(t)-1}" width="6" height="5" fill="#d9c9a0"/><ellipse cx="${x}" cy="${y(t)+11}" rx="5.5" ry="8" fill="${C[i%4]}"/>`}).join("")+"</svg>"};
-const ro=new ResizeObserver(()=>{fit();lights()});ro.observe($(".wrap"));document.fonts?.ready.then(fit);
-const start=d=>{if(d&&d.s&&P[d.s.i]&&d.s.tiles?.every(w=>P[d.s.i].g.some(g=>g.w.includes(w)))){s=d.s;if(!s.over&&(s.solved.length===4||s.miss>=4))finish(s.solved.length===4);else render()}else load(Math.max(0,P.findIndex(p=>!done[p.id])))};
+$("#copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(`Four by Four: Just for Fun, puzzle ${s.i+1}\n${s.won?"Solved":"Not solved"}, ${s.miss} mistake${s.miss===1?"":"s"}\n`+s.hist.map(r=>(r.every(k=>k===r[0])?"⬛":"⬜").repeat(4)).join("\n"));toast("Copied")}catch(e){toast("Copying isn’t allowed here")}});
+const ro=new ResizeObserver(()=>fit());ro.observe($(".wrap"));document.fonts?.ready.then(fit);
+const start=d=>{if(d&&d.s&&P[d.s.i]&&d.s.tiles?.every(w=>P[d.s.i].g.some(g=>g.w.includes(w)))){s=d.s;if(!s.over&&(s.solved.length===4||s.miss>=4))finish(s.solved.length===4);else render()}else{const k=P.findLastIndex(p=>!done[p.id]);load(k<0?P.length-1:k)}};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({s}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
 }
